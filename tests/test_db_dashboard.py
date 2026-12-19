@@ -1,19 +1,24 @@
 """The app screen's numbers on a real PostgreSQL (practice branch), every test rolled back.
 All names are made up. Skipped unless run with: uv run --env-file .env pytest"""
 
-from datetime import timedelta
+from datetime import date
 from decimal import Decimal as D
 
 import pytest
 
 from app.errors import UserError
 from app.models import TransactionIn as T
-from app.services.dashboard import dashboard
+from app.services import accounts as acc
+from app.services.dashboard import dashboard, previous_period
 from tests.helpers import AMS, record
 
+MONTH = ("2026-06-01", "2026-06-15")          # the fixed test clock is 15 June 2026
 
-def _month(world_now):
-    return world_now.date().replace(day=1).isoformat(), world_now.date().isoformat()
+
+def _coin_account(conn, now):
+    acc.add_account(conn, name="Test Coins", description=None, unit="BTC", opening_amount_eur=D("500"),
+                    opening_units=D("0.01"), opening_date=None, opening_time=None, default_for=None,
+                    price_ref=None, tz=AMS, now=now)
 
 
 def test_totals_follow_the_ledger_rules(world):
@@ -24,26 +29,97 @@ def test_totals_follow_the_ledger_rules(world):
            T(type="income", amount_eur=D("1000")),
            T(amount_eur=D("50"), category="Test Loans Zeta"),                  # loans never count
            T(type="transfer", amount_eur=D("100"), account="Test Main Bank", to_account="Test Card"))
-    d = dashboard(conn, AMS, now, *_month(now))
-    assert d.spending_eur == D("1.40") and d.income_eur == D("1000") and d.net_eur == D("998.60")
-    assert [(c.category, c.amount_eur, c.count) for c in d.spending_by_category] == [
-        ("Test Groceries Alpha", D("1.40"), 2)]
-    assert d.balance_eur == D("600") + D("150") + D("1000") - D("2.40") + D("1.00") - D("50")
-    assert len([t for t in d.transactions if t.type != "opening"]) == 5
-    assert d.bucket == "day" and sum(p.spent_eur for p in d.by_period) == d.spending_eur
+    d = dashboard(conn, AMS, now, *MONTH)
+    assert d.spending_eur == D("1.40") and d.income_eur == D("1000")
+    assert d.hero.balance_eur == D("600") + D("150") + D("1000") - D("2.40") + D("1.00") - D("50")
+    assert d.hero.label == "All accounts" and d.hero.accounts_count == 2
+    g = d.spending_groups[0]
+    assert (g.name, g.amount_eur, g.count, g.pct) == ("Test Groceries Alpha", D("1.40"), 2, 100)
+    assert sum(x.spent_eur for x in d.days) == d.spending_eur
     assert any(t.note == "<b>hungry</b>" for t in d.transactions)   # raw text; the page escapes it
 
 
-def test_account_filter(world):
+def test_rows_carry_their_sign_and_look(world):
     conn, now = world
-    record(conn, now, T(amount_eur=D("5"), category="Test Groceries Alpha"),
+    record(conn, now,
+           T(amount_eur=D("5"), category="Test Groceries Alpha"),
            T(type="income", amount_eur=D("700")),
+           T(type="refund", amount_eur=D("2"), category="Test Groceries Alpha"),
+           T(amount_eur=D("30"), category="Test Loans Zeta"),
            T(type="transfer", amount_eur=D("100"), account="Test Main Bank", to_account="Test Card"))
-    d = dashboard(conn, AMS, now, *_month(now), account="test card")
-    assert d.account == "Test Card"
-    assert d.spending_eur == D("5") and d.income_eur == 0
-    assert d.balance_eur == D("150") - D("5") + D("100")
-    assert {t.type for t in d.transactions} == {"expense", "transfer", "opening"}   # the incoming transfer too
+    look = {(t.type, t.category): (t.sign, t.tone, t.counts) for t in dashboard(conn, AMS, now, *MONTH).transactions}
+    assert look[("expense", "Test Groceries Alpha")] == ("−", "expense", True)
+    assert look[("income", None)] == ("+", "income", True)
+    assert look[("refund", "Test Groceries Alpha")] == ("+", "refund", True)
+    assert look[("expense", "Test Loans Zeta")] == ("−", "neutral", False)
+    assert look[("transfer", None)] == ("", "transfer", False)
+    on_card = {t.type: t for t in dashboard(conn, AMS, now, *MONTH, account="Test Card").transactions}
+    assert on_card["transfer"].sign == "+"                       # money arriving on the card
+    on_bank = {t.type: t for t in dashboard(conn, AMS, now, *MONTH, account="Test Main Bank").transactions}
+    assert on_bank["transfer"].sign == "−"
+
+
+def test_negative_opening_keeps_its_minus(world):
+    conn, now = world
+    acc.add_account(conn, name="Test Overdraft", description=None, unit="EUR", opening_amount_eur=D("-80"),
+                    opening_units=None, opening_date=None, opening_time=None, default_for=None, price_ref=None,
+                    tz=AMS, now=now)
+    d = dashboard(conn, AMS, now, *MONTH, account="Test Overdraft")
+    assert d.hero.balance_eur == D("-80")
+    row = next(t for t in d.transactions if t.type == "opening")
+    assert (row.sign, row.amount_eur) == ("−", D("80"))
+
+
+def test_coins_are_shown_apart_from_the_euro_total(world):
+    conn, now = world
+    _coin_account(conn, now)
+    d = dashboard(conn, AMS, now, *MONTH)
+    assert d.hero.balance_eur == D("750") and d.hero.accounts_count == 2
+    assert [(c.account, c.units, c.unit) for c in d.hero.coins] == [("Test Coins", D("0.01"), "BTC")]
+
+
+def test_comparison_uses_the_same_days_of_last_month(world):
+    conn, now = world
+    record(conn, now, T(amount_eur=D("40"), category="Test Groceries Alpha", date="2026-05-10"),
+           T(amount_eur=D("99"), category="Test Groceries Alpha", date="2026-05-20"),    # after 15 May: not compared
+           T(amount_eur=D("25"), category="Test Groceries Alpha"))
+    d = dashboard(conn, AMS, now, *MONTH)
+    assert (d.prev_from, d.prev_to) == (date(2026, 5, 1), date(2026, 5, 15))
+    assert d.prev_spending_eur == D("40") and d.spending_eur == D("25")
+    assert d.spending_groups[0].prev_amount_eur == D("40")
+
+
+def test_previous_period_rules():
+    assert previous_period(date(2026, 3, 1), date(2026, 3, 31)) == (date(2026, 2, 1), date(2026, 2, 28))
+    assert previous_period(date(2026, 3, 1), date(2026, 3, 30)) == (date(2026, 2, 1), date(2026, 2, 28))
+    assert previous_period(date(2026, 1, 1), date(2026, 1, 19)) == (date(2025, 12, 1), date(2025, 12, 19))
+    assert previous_period(date(2026, 6, 10), date(2026, 6, 16)) == (date(2026, 6, 3), date(2026, 6, 9))
+    assert previous_period(date(2020, 1, 1), date(2026, 6, 15)) is None
+
+
+def test_safe_to_spend_uses_the_spending_account(world):
+    conn, now = world
+    d = dashboard(conn, AMS, now, *MONTH)
+    s = d.safe_to_spend
+    assert s.account == "Test Card" and s.days_left == 16           # 15–30 June, today included
+    assert s.per_day_eur == (D("150") / 16).quantize(D("0.01"))
+    assert dashboard(conn, AMS, now, *MONTH, account="Test Main Bank").safe_to_spend is None
+
+
+def test_quick_categories_start_with_the_most_used(world):
+    conn, now = world
+    record(conn, now, *[T(amount_eur=D("1"), category="Test Rent Omega") for _ in range(2)],
+           T(amount_eur=D("1"), category="Test Groceries Alpha"))
+    quick = dashboard(conn, AMS, now, *MONTH).quick_categories
+    assert quick[:2] == ["Test Rent Omega", "Test Groceries Alpha"]
+    assert "Test Loans Zeta" not in quick and len(quick) <= 8
+
+
+def test_list_limit_and_has_more(world):
+    conn, now = world
+    record(conn, now, *[T(amount_eur=D(str(i + 1)), category="Test Groceries Alpha") for i in range(4)])
+    d = dashboard(conn, AMS, now, *MONTH, limit=3)
+    assert len(d.transactions) == 3 and d.has_more
 
 
 def test_unknown_account_is_a_clear_error(world):
@@ -53,14 +129,13 @@ def test_unknown_account_is_a_clear_error(world):
     assert e.value.code == "unknown_account"
 
 
-def test_long_periods_are_grouped_by_month_and_start_at_the_first_record(world):
+def test_long_periods_are_grouped_by_month(world):
     conn, now = world
-    record(conn, now, T(amount_eur=D("3"), category="Test Groceries Alpha"))
-    d = dashboard(conn, AMS, now, "2000-01-01", now.date().isoformat())
-    first = conn.execute("SELECT min(occurred_at)::date FROM transactions WHERE status = 'active'").fetchone()[0]
-    assert d.date_from == first
-    if (d.date_to - d.date_from) > timedelta(days=62):
-        assert d.bucket == "month" and all(p.day.day == 1 for p in d.by_period)
+    record(conn, now, T(amount_eur=D("3"), category="Test Groceries Alpha", date="2026-01-05"),
+           T(amount_eur=D("4"), category="Test Groceries Alpha"))
+    d = dashboard(conn, AMS, now, "2000-01-01", "2026-06-15")
+    assert d.bucket == "month" and all(p.day.day == 1 for p in d.series)
+    assert d.prev_from is None                                      # nothing sensible to compare with
 
 
 def test_voided_records_disappear(world):
@@ -69,5 +144,5 @@ def test_voided_records_disappear(world):
     conn, now = world
     saved = record(conn, now, T(amount_eur=D("9.99"), category="Test Groceries Alpha"))
     tx.void_transaction(conn, saved.transaction_ids[0], "entered twice")
-    d = dashboard(conn, AMS, now, *_month(now))
+    d = dashboard(conn, AMS, now, *MONTH)
     assert d.spending_eur == 0 and all(t.id != saved.transaction_ids[0] for t in d.transactions)

@@ -269,22 +269,84 @@ class CategoryTotal(BaseModel):
     count: int
 
 
+class CategoryGroup(BaseModel):
+    """A top category with its subcategories, totals and last period's total for comparison."""
+    name: str
+    amount_eur: Decimal
+    prev_amount_eur: Decimal | None = None
+    pct: int = Field(description="Share of the period's total, 0–100")
+    count: int
+    kids: list[CategoryTotal] = Field(default_factory=list)
+
+
+class CoinHolding(BaseModel):
+    account: str
+    units: Decimal
+    unit: str
+
+
+class Hero(BaseModel):
+    """The one big number: money you have now (euro accounts), coins listed separately."""
+    label: str
+    balance_eur: Decimal | None = None
+    accounts_count: int
+    coins: list[CoinHolding] = Field(default_factory=list)
+
+
+class SafeToSpend(BaseModel):
+    account: str
+    balance_eur: Decimal
+    days_left: int = Field(description="Days until the end of the month, today included")
+    per_day_eur: Decimal = Field(description="balance ÷ days_left: spend this much a day to reach the end at 0")
+    avg_per_day_eur: Decimal = Field(description="What you usually spend a day (regular spending)")
+    on_track: bool
+    days_of_data: int
+
+
+class TxRow(BaseModel):
+    """One list row, with its sign and look decided by the server (the page never works out signs)."""
+    id: int
+    occurred_at: datetime
+    day: date
+    type: TxType
+    amount_eur: Decimal = Field(description="Always positive; `sign` says the direction")
+    sign: Literal["+", "−", ""]
+    tone: Literal["expense", "income", "refund", "transfer", "neutral"]
+    counts: bool = Field(description="False for loans, transfers, openings and revaluations")
+    account: str
+    to_account: str | None = None
+    category: str | None = None
+    parent: str | None = None
+    merchant: str | None = None
+    note: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    units: Decimal | None = None
+    unit: str | None = None
+    items_count: int = 0
+
+
 class DashboardOut(BaseModel):
     """Everything the in-chat app screen needs for one period, calculated by code in one call."""
     today: date
     date_from: date
     date_to: date
     account: str | None = Field(None, description="The account filter, or None for all accounts")
-    income_eur: Decimal = Field(description="Real income in the period (loans excluded)")
+    hero: Hero
+    safe_to_spend: SafeToSpend | None = None
     spending_eur: Decimal = Field(description="Spending in the period (refunds subtracted, loans excluded)")
-    net_eur: Decimal = Field(description="income − spending")
-    balance_eur: Decimal | None = Field(None, description="Current balance of the account, or of all EUR accounts")
-    bucket: Literal["day", "month"] = Field(description="How by_period is grouped (month for long periods)")
-    by_period: list[DayTotal]
-    spending_by_category: list[CategoryTotal]
-    income_by_category: list[CategoryTotal]
-    transactions: list[TransactionOut]
-    truncated: bool = Field(description="True if the period has more transactions than were returned")
+    income_eur: Decimal = Field(description="Real income in the period (loans excluded)")
+    prev_from: date | None = None
+    prev_to: date | None = None
+    prev_spending_eur: Decimal | None = None
+    prev_income_eur: Decimal | None = None
+    days: list[DayTotal] = Field(description="Per day, for the list headers")
+    bucket: Literal["day", "month"] = Field(description="How `series` is grouped (month for long periods)")
+    series: list[DayTotal] = Field(description="For the chart")
+    spending_groups: list[CategoryGroup]
+    income_groups: list[CategoryGroup]
+    transactions: list[TxRow]
+    has_more: bool
+    quick_categories: list[str] = Field(description="Most used spending categories lately, for one-tap adding")
     accounts: list[AccountOut]
     categories: list[CategoryOut]
 

@@ -1,26 +1,34 @@
 """The data behind the in-chat app screens: one period (+ optional account) → everything the screen shows.
 
-All totals are calculated here (SQL + Python), never in the browser: the page only draws what it gets.
+All numbers, signs and groupings are decided here (SQL + Python), never in the browser: the page only draws.
+- Hero = money you have now: the chosen account, or all active euro accounts together; coins listed apart.
 - Spending comes from v_spending (refunds subtract, loans never count), income from v_income.
-- Short periods are grouped by day, long ones (over 62 days) by month, so a chart never gets thousands of bars.
-- "All time" starts at the first recorded day, so the chart doesn't begin in the year 2000.
+- Comparison = the same stretch of the previous month (1–19 Dec vs 1–19 Nov), so it's fair mid-month.
+- Safe to spend = the daily-spending account's balance ÷ days left in the month (today included).
+- Long periods (over 62 days) are grouped by month for the chart; the list headers are always per day.
 """
 
-from datetime import date, datetime
-from decimal import Decimal
+import calendar
+from datetime import date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
 import psycopg
 
 from app.errors import UserError
-from app.models import CategoryTotal, DashboardOut, DayTotal
+from app.models import (CategoryGroup, CategoryTotal, CoinHolding, DashboardOut, DayTotal, Hero, SafeToSpend,
+                        TxRow)
+from app.services import forecast as forecast_service
 from app.services.accounts import list_accounts
 from app.services.context import build_context, fetch_categories
-from app.services.transactions import load_transactions
 
 ZERO = Decimal("0")
-MAX_TRANSACTIONS = 300
+CENT = Decimal("0.01")
+DEFAULT_LIMIT = 150
+MAX_LIMIT = 1000
 MONTH_BUCKET_AFTER_DAYS = 62
+QUICK_COUNT = 8
+QUICK_WINDOW_DAYS = 60
 
 
 def period(date_from: str | None, date_to: str | None, today: date) -> tuple[date, date]:
@@ -36,7 +44,23 @@ def period(date_from: str | None, date_to: str | None, today: date) -> tuple[dat
     return start, end
 
 
-def _account_id(conn: psycopg.Connection, name: str | None) -> tuple[int | None, str | None]:
+def previous_period(start: date, end: date) -> tuple[date, date] | None:
+    """The stretch to compare with: the same days of the previous month when the period starts on the 1st
+    (a whole month → the whole previous month), otherwise the same number of days just before. None for
+    periods longer than a year (nothing sensible to compare)."""
+    if (end - start).days > 366:
+        return None
+    if start.day == 1 and end.year == start.year and end.month == start.month:
+        y, m = (start.year - 1, 12) if start.month == 1 else (start.year, start.month - 1)
+        last = calendar.monthrange(y, m)[1]
+        whole_month = end.day == calendar.monthrange(end.year, end.month)[1]
+        return date(y, m, 1), date(y, m, last if whole_month else min(end.day, last))
+    length = (end - start).days
+    prev_end = start - timedelta(days=1)
+    return prev_end - timedelta(days=length), prev_end
+
+
+def _account(conn: psycopg.Connection, name: str | None) -> tuple[int | None, str | None]:
     if not name:
         return None, None
     row = conn.execute("SELECT id, name FROM accounts WHERE lower(name) = lower(%s)", (name.strip(),)).fetchone()
@@ -45,56 +69,180 @@ def _account_id(conn: psycopg.Connection, name: str | None) -> tuple[int | None,
     return row[0], row[1]
 
 
+ACC = "AND (%(acc)s::int IS NULL OR account_id = %(acc)s)"   # fixed SQL; the account id is a parameter
+
+
+def _totals(conn: psycopg.Connection, start: date, end: date, acc: int | None) -> tuple[Decimal, Decimal]:
+    p = {"start": start, "end": end, "acc": acc}
+    spent = conn.execute(f"SELECT COALESCE(sum(amount_eur), 0) FROM v_spending "
+                         f"WHERE day BETWEEN %(start)s AND %(end)s {ACC}", p).fetchone()[0]
+    income = conn.execute(f"SELECT COALESCE(sum(amount_eur), 0) FROM v_income "
+                          f"WHERE day BETWEEN %(start)s AND %(end)s {ACC}", p).fetchone()[0]
+    return Decimal(spent), Decimal(income)
+
+
+def _per_day(conn: psycopg.Connection, start: date, end: date, acc: int | None, month: bool) -> list[DayTotal]:
+    bucket = "date_trunc('month', day)::date" if month else "day"     # one of two fixed expressions
+    p = {"start": start, "end": end, "acc": acc}
+    series: dict[date, list[Decimal]] = {}
+    for view, slot in (("v_spending", 0), ("v_income", 1)):          # our own view names
+        for d, total in conn.execute(f"SELECT {bucket} AS b, sum(amount_eur) FROM {view} "
+                                     f"WHERE day BETWEEN %(start)s AND %(end)s {ACC} GROUP BY b", p):
+            series.setdefault(d, [ZERO, ZERO])[slot] = Decimal(total)
+    return [DayTotal(day=d, spent_eur=v[0], income_eur=v[1]) for d, v in sorted(series.items())]
+
+
+def _groups(conn: psycopg.Connection, view: str, start: date, end: date, prev: tuple[date, date] | None,
+            acc: int | None) -> list[CategoryGroup]:
+    """Top categories (a parent with its children, or a category on its own), biggest first."""
+    parent_col = "parent_category" if view == "v_spending" else "NULL::text"
+    rows = conn.execute(
+        f"SELECT COALESCE(category, 'No category'), {parent_col}, sum(amount_eur), count(*) FROM {view} "
+        f"WHERE day BETWEEN %(start)s AND %(end)s {ACC} GROUP BY 1, 2", {"start": start, "end": end, "acc": acc})
+    groups: dict[str, CategoryGroup] = {}
+    for name, parent, amount, count in rows:
+        top = parent or name
+        g = groups.setdefault(top, CategoryGroup(name=top, amount_eur=ZERO, pct=0, count=0))
+        g.amount_eur += Decimal(amount)
+        g.count += count
+        if parent:
+            g.kids.append(CategoryTotal(category=name, parent=parent, amount_eur=amount, count=count))
+    if prev:
+        top_expr = "COALESCE(parent_category, category)" if view == "v_spending" else "COALESCE(category, 'No category')"
+        for top, amount in conn.execute(
+                f"SELECT {top_expr}, sum(amount_eur) FROM {view} WHERE day BETWEEN %(start)s AND %(end)s {ACC} "
+                "GROUP BY 1", {"start": prev[0], "end": prev[1], "acc": acc}):
+            if top in groups:
+                groups[top].prev_amount_eur = Decimal(amount)
+    total = sum((g.amount_eur for g in groups.values()), ZERO)
+    for g in groups.values():
+        g.kids.sort(key=lambda k: k.amount_eur, reverse=True)
+        g.pct = int((g.amount_eur / total * 100).quantize(Decimal("1"), ROUND_HALF_UP)) if total > 0 else 0
+        g.pct = max(0, min(100, g.pct))
+        if prev and g.prev_amount_eur is None:
+            g.prev_amount_eur = ZERO
+    return sorted(groups.values(), key=lambda g: g.amount_eur, reverse=True)
+
+
+def _look(type_: str, amount: Decimal, kind: str | None, from_acc: int, to_acc: int | None,
+          filter_acc: int | None) -> tuple[str, str, bool]:
+    """(sign, tone, counts) of one row. Amounts are stored positive except openings and revaluations."""
+    excluded = kind == "excluded"
+    if type_ == "expense":
+        return "−", "neutral" if excluded else "expense", not excluded
+    if type_ == "income":
+        return "+", "neutral" if excluded else "income", not excluded
+    if type_ == "refund":
+        return "+", "neutral" if excluded else "refund", not excluded
+    if type_ == "transfer":
+        if filter_acc is None:
+            return "", "transfer", False
+        return ("−" if from_acc == filter_acc else "+"), "transfer", False
+    return ("−" if amount < 0 else "+"), "neutral", False          # opening, revaluation
+
+
+def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, limit: int) -> tuple[list[TxRow], bool]:
+    rows = conn.execute(
+        "SELECT t.id, t.occurred_at, t.occurred_at::date, t.type, t.amount_eur, t.account_id, t.to_account_id,"
+        "       a.name, ta.name, c.name, p.name, c.kind, t.merchant, t.note, t.tags, t.units, t.unit,"
+        "       (SELECT count(*) FROM items i WHERE i.transaction_id = t.id) "
+        "FROM transactions t JOIN accounts a ON a.id = t.account_id "
+        "LEFT JOIN accounts ta ON ta.id = t.to_account_id LEFT JOIN categories c ON c.id = t.category_id "
+        "LEFT JOIN categories p ON p.id = c.parent_id "
+        "WHERE t.status = 'active' AND t.occurred_at::date BETWEEN %(start)s AND %(end)s "
+        "AND (%(acc)s::int IS NULL OR t.account_id = %(acc)s OR t.to_account_id = %(acc)s) "
+        "ORDER BY t.occurred_at DESC, t.id DESC LIMIT %(limit)s",
+        {"start": start, "end": end, "acc": acc, "limit": limit + 1}).fetchall()
+    out = []
+    for r in rows[:limit]:
+        (tid, when, day, type_, amount, from_acc, to_acc, account, to_account, category, parent, kind,
+         merchant, note, tags, units, unit, items_count) = r
+        sign, tone, counts = _look(type_, amount, kind, from_acc, to_acc, acc)
+        out.append(TxRow(id=tid, occurred_at=when, day=day, type=type_, amount_eur=abs(amount), sign=sign,
+                         tone=tone, counts=counts, account=account, to_account=to_account, category=category,
+                         parent=parent, merchant=merchant, note=note, tags=list(tags or []), units=units,
+                         unit=unit, items_count=items_count))
+    return out, len(rows) > limit
+
+
+def _hero(conn: psycopg.Connection, accounts: list, acc: int | None, acc_name: str | None) -> Hero:
+    if acc is not None:
+        a = next((x for x in list_accounts(conn, include_archived=True) if x.id == acc), None)
+        coins = [CoinHolding(account=a.name, units=a.balance_units, unit=a.unit)] if a and a.unit != "EUR" else []
+        return Hero(label=acc_name, balance_eur=a.balance_eur if a else None, accounts_count=1, coins=coins)
+    euro = [a for a in accounts if a.unit == "EUR"]
+    return Hero(label="All accounts", balance_eur=sum((a.balance_eur or ZERO for a in euro), ZERO),
+                accounts_count=len(euro),
+                coins=[CoinHolding(account=a.name, units=a.balance_units or ZERO, unit=a.unit)
+                       for a in accounts if a.unit != "EUR"])
+
+
+def _safe_to_spend(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, accounts: list,
+                   acc: int | None) -> SafeToSpend | None:
+    """Only for the overview or the daily-spending account itself."""
+    default = next((a for a in accounts if a.is_default_expense and a.unit == "EUR"), None)
+    if default is None or (acc is not None and acc != default.id):
+        return None
+    try:
+        f = forecast_service.forecast_month(conn, tz, now, default.name)
+    except UserError:
+        return None
+    days = f.days_left + 1                       # today included
+    per_day = max(ZERO, (f.balance_eur / days).quantize(CENT, ROUND_HALF_UP))
+    return SafeToSpend(account=f.account, balance_eur=f.balance_eur, days_left=days, per_day_eur=per_day,
+                       avg_per_day_eur=f.avg_per_day_eur, on_track=f.avg_per_day_eur <= per_day,
+                       days_of_data=f.days_of_data)
+
+
+def _quick(conn: psycopg.Connection, today: date) -> list[str]:
+    """The spending categories used most in the last 60 days, topped up with others A–Z."""
+    used = [r[0] for r in conn.execute(
+        "SELECT c.name FROM transactions t JOIN categories c ON c.id = t.category_id "
+        "WHERE t.status = 'active' AND t.type = 'expense' AND c.is_active AND c.kind <> 'excluded' "
+        "AND t.occurred_at::date > %s GROUP BY c.name ORDER BY count(*) DESC, c.name LIMIT %s",
+        (today - timedelta(days=QUICK_WINDOW_DAYS), QUICK_COUNT))]
+    if len(used) < QUICK_COUNT:
+        for (name,) in conn.execute(
+                "SELECT name FROM categories c WHERE is_active AND kind <> 'excluded' "
+                "AND NOT EXISTS (SELECT 1 FROM categories k WHERE k.parent_id = c.id AND k.is_active) "
+                "ORDER BY lower(name)"):
+            if name not in used:
+                used.append(name)
+            if len(used) == QUICK_COUNT:
+                break
+    return used
+
+
 def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: str | None = None,
-              date_to: str | None = None, account: str | None = None) -> DashboardOut:
+              date_to: str | None = None, account: str | None = None, limit: int = DEFAULT_LIMIT) -> DashboardOut:
     today = now.astimezone(tz).date()
     start, end = period(date_from, date_to, today)
-    first = conn.execute("SELECT min(occurred_at)::date FROM transactions WHERE status = 'active'").fetchone()[0]
+    acc, acc_name = _account(conn, account)
+    first = conn.execute(
+        "SELECT min(occurred_at)::date FROM transactions WHERE status = 'active' "
+        "AND (%(acc)s::int IS NULL OR account_id = %(acc)s OR to_account_id = %(acc)s)", {"acc": acc}).fetchone()[0]
+    from_the_beginning = first is not None and start <= first
     if first and start < first <= end:
-        start = first                      # "all time" begins at the first record
-    account_id, account_name = _account_id(conn, account)
+        start = first                      # "all time" begins at the first record (of this account)
+    prev = None if from_the_beginning else previous_period(start, end)   # nothing recorded before to compare
+    limit = max(1, min(limit, MAX_LIMIT))
 
-    # Fixed SQL text only; the account filter is a parameter (NULL = all accounts).
-    acc_filter = "AND (%(acc)s::int IS NULL OR account_id = %(acc)s)"
-    params = {"start": start, "end": end, "acc": account_id}
-
+    spending, income = _totals(conn, start, end, acc)
+    prev_spending, prev_income = _totals(conn, prev[0], prev[1], acc) if prev else (None, None)
     month_bucket = (end - start).days > MONTH_BUCKET_AFTER_DAYS
-    bucket = "date_trunc('month', day)::date" if month_bucket else "day"
-    series: dict[date, list[Decimal]] = {}
-    for view, slot in (("v_spending", 0), ("v_income", 1)):
-        for d, total in conn.execute(
-                f"SELECT {bucket} AS b, sum(amount_eur) FROM {view} "     # view/bucket: our own constants
-                f"WHERE day BETWEEN %(start)s AND %(end)s {acc_filter} GROUP BY b ORDER BY b", params):
-            series.setdefault(d, [ZERO, ZERO])[slot] = Decimal(total)
-    by_period = [DayTotal(day=d, spent_eur=v[0], income_eur=v[1]) for d, v in sorted(series.items())]
-
-    spending = [CategoryTotal(category=r[0], parent=r[1], amount_eur=r[2], count=r[3]) for r in conn.execute(
-        "SELECT category, parent_category, sum(amount_eur), count(*) FROM v_spending "
-        f"WHERE day BETWEEN %(start)s AND %(end)s {acc_filter} "
-        "GROUP BY category, parent_category ORDER BY sum(amount_eur) DESC", params)]
-    income = [CategoryTotal(category=r[0] or "No category", amount_eur=r[1], count=r[2]) for r in conn.execute(
-        "SELECT category, sum(amount_eur), count(*) FROM v_income "
-        f"WHERE day BETWEEN %(start)s AND %(end)s {acc_filter} "
-        "GROUP BY category ORDER BY sum(amount_eur) DESC", params)]
-    spending_total = sum((c.amount_eur for c in spending), ZERO)
-    income_total = sum((c.amount_eur for c in income), ZERO)
-
-    ids = [r[0] for r in conn.execute(
-        "SELECT id FROM transactions WHERE status = 'active' AND occurred_at::date BETWEEN %(start)s AND %(end)s "
-        "AND (%(acc)s::int IS NULL OR account_id = %(acc)s OR to_account_id = %(acc)s) "
-        "ORDER BY occurred_at DESC, id DESC LIMIT %(limit)s", {**params, "limit": MAX_TRANSACTIONS + 1})]
-
+    transactions, has_more = _rows(conn, start, end, acc, limit)
     accounts = list_accounts(conn)
-    if account_id is not None:
-        balance = next((a.balance_eur for a in list_accounts(conn, include_archived=True) if a.id == account_id), None)
-    else:
-        balance = sum((a.balance_eur for a in accounts if a.balance_eur is not None), ZERO)
 
     return DashboardOut(
-        today=today, date_from=start, date_to=end, account=account_name,
-        income_eur=income_total, spending_eur=spending_total, net_eur=income_total - spending_total,
-        balance_eur=balance, bucket="month" if month_bucket else "day", by_period=by_period,
-        spending_by_category=spending, income_by_category=income,
-        transactions=load_transactions(conn, ids[:MAX_TRANSACTIONS]), truncated=len(ids) > MAX_TRANSACTIONS,
+        today=today, date_from=start, date_to=end, account=acc_name,
+        hero=_hero(conn, accounts, acc, acc_name), safe_to_spend=_safe_to_spend(conn, tz, now, accounts, acc),
+        spending_eur=spending, income_eur=income,
+        prev_from=prev[0] if prev else None, prev_to=prev[1] if prev else None,
+        prev_spending_eur=prev_spending, prev_income_eur=prev_income,
+        days=_per_day(conn, start, end, acc, month=False),
+        bucket="month" if month_bucket else "day", series=_per_day(conn, start, end, acc, month=month_bucket),
+        spending_groups=_groups(conn, "v_spending", start, end, prev, acc),
+        income_groups=_groups(conn, "v_income", start, end, prev, acc),
+        transactions=transactions, has_more=has_more, quick_categories=_quick(conn, today),
         accounts=accounts, categories=build_context(fetch_categories(conn), tz, now).categories,
     )
