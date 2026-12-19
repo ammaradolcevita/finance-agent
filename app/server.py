@@ -4,7 +4,9 @@ Tools here are thin: read input → call a service → return a typed answer.
 Run locally:  uv run --env-file .env python -m app.server
 """
 
+import base64
 import functools
+import json
 import logging
 import time
 import uuid
@@ -90,7 +92,18 @@ def _now() -> datetime:
 # open_app is for Claude ("show me my money"); app_dashboard is visible only to the page itself.
 
 APP_URI = "ui://finance-agent/app.html"
-APP_HTML = (Path(__file__).parent / "ui" / "app.html").read_text(encoding="utf-8")
+UI_DIR = Path(__file__).parent / "ui"
+
+
+def _with_logos(html: str) -> str:
+    """Puts the shop logos (app/ui/logos/*.png) into the page as data: URLs: Claude's frame can't load files
+    from anywhere else. The page decides by category or place name which logo to show (see LOGO_RULES)."""
+    logos = {f.stem: "data:image/png;base64," + base64.b64encode(f.read_bytes()).decode()
+             for f in sorted((UI_DIR / "logos").glob("*.png"))}
+    return html.replace("/*LOGOS*/{}", json.dumps(logos))
+
+
+APP_HTML = _with_logos((UI_DIR / "app.html").read_text(encoding="utf-8"))
 apps = Apps()
 apps.add_html_resource(APP_URI, APP_HTML, name="Finance Agent app", title="Finance Agent",
                        description="Transactions, report and accounts, with forms to add and fix records",

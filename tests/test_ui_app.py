@@ -60,3 +60,17 @@ def test_period_defaults_to_this_month_and_stops_today():
         period("2026-12-10", "2026-12-01", today)
     with pytest.raises(UserError):
         period("1 Dec", None, today)
+
+
+def test_shop_logos_are_built_into_the_page():
+    # The frame can't load files, so the logos travel inside the page as data: URLs (small ones).
+    html = server.APP_HTML
+    assert "/*LOGOS*/{}" not in html
+    for name in ("ah", "jumbo"):
+        assert f'"{name}": "data:image/png;base64,' in html
+    for f in (server.UI_DIR / "logos").glob("*.png"):
+        assert f.stat().st_size < 20_000, f"{f.name} is too big for an icon"
+
+
+def test_logo_rule_matches_category_or_place():
+    assert "const LOGO_RULES" in server.APP_HTML and "logoFor(name, place)" in server.APP_HTML

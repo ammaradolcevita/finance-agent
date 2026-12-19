@@ -104,6 +104,9 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; flex: none;
       font-weight: 700; color: var(--muted); }
 .mid { flex: 1; min-width: 0; }
+.ic.logo { padding: 0; overflow: hidden; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.ic.logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.chip-logo { width: 20px; height: 20px; border-radius: 6px; object-fit: cover; box-shadow: 0 0 0 1px var(--line); }
 .title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sub { color: var(--muted); font-size: 13px; margin-top: 1px; display: -webkit-box; -webkit-line-clamp: 2;
        -webkit-box-orient: vertical; overflow: hidden; }
@@ -321,8 +324,21 @@ const EMOJI = [
   [/fun|кино|game|игр|cinema|movie/i, "🎮"], [/utilit|energy|энерг|water|вода|gas|свет/i, "💡"],
   [/pet|животн|dog|cat\b/i, "🐾"], [/income|доход|side|подработ/i, "💰"], [/refund|возврат/i, "↩️"], [/tax|налог/i, "🧾"],
 ];
+function chipIcon(name) {
+  const logo = logoFor(name);
+  return logo ? `<img class="chip-logo" src="${logo}" alt="">` : (emojiFor(name) || "•");
+}
 function emojiFor(name) {
   for (const [re, e] of EMOJI) if (re.test(name || "")) return e;
+  return null;
+}
+/* Shop logos: the server fills LOGOS from app/ui/logos/*.png. A rule matches the category OR the place,
+   so anything recorded at Albert Heijn or Jumbo (by Claude or by hand) gets its logo automatically.
+   To add a shop: put <name>.png in app/ui/logos and one line here. */
+const LOGOS = /*LOGOS*/{};
+const LOGO_RULES = [[/albert\s*heijn|^ah\b|\bah to go\b/i, "ah"], [/jumbo/i, "jumbo"]];
+function logoFor(...names) {
+  for (const n of names) for (const [re, key] of LOGO_RULES) if (n && re.test(n) && LOGOS[key]) return LOGOS[key];
   return null;
 }
 const PALETTE = ["#4f9d69", "#e07a4f", "#4f8fe0", "#a77ce8", "#d4a21f", "#e05a8a", "#3aa99b", "#7c83e6", "#c9784a", "#7fae3c", "#c76bbd", "#4fb0d4"];
@@ -335,8 +351,10 @@ function buildColors(d) {
 }
 const colorFor = (n) => colorMap.get(n) || "#9a9aa0";
 /** Category icon: emoji on a soft tint of the category colour, or the first letter. */
-function icon(name, kind, size) {
+function icon(name, kind, size, place) {
   const st = size ? `width:${size}px;height:${size}px;font-size:${Math.round(size / 2)}px;border-radius:${Math.round(size / 3.6)}px;` : "";
+  const logo = !kind && logoFor(name, place);
+  if (logo) return `<span class="ic logo" style="${st}"><img src="${logo}" alt=""></span>`;
   if (kind === "transfer") return `<span class="ic" style="${st}background:var(--surface-2)">⇄</span>`;
   if (kind === "opening") return `<span class="ic" style="${st}background:var(--surface-2)">🏁</span>`;
   if (kind === "revaluation") return `<span class="ic" style="${st}background:var(--surface-2)">📊</span>`;
@@ -474,7 +492,7 @@ function renderHome(d) {
   </div>
   <div class="adds">
     <button class="chip primary" id="add">＋ Add</button>
-    ${quick.map(c => `<button class="chip" data-quick="${esc(c)}">${emojiFor(c) || "•"} ${esc(c)}</button>`).join("")}
+    ${quick.map(c => `<button class="chip" data-quick="${esc(c)}">${chipIcon(c)} ${esc(c)}</button>`).join("")}
   </div>
   ${renderList(d.transactions, d)}
   ${d.has_more ? `<button class="more" id="more">Show more</button>` : ""}`;
@@ -504,7 +522,7 @@ function rowView(t) {
   if (t.type === "opening") title = `Starting balance · ${t.account}`;
   if (t.type === "revaluation") title = `Value update · ${t.account}`;
   if (t.type === "refund") sub.push("money back");
-  if (t.merchant) sub.push(t.merchant);
+  if (t.merchant && t.merchant.toLowerCase() !== String(t.category || "").toLowerCase()) sub.push(t.merchant);
   if (t.note) sub.push(t.note);
   if (t.items_count) sub.push(`${t.items_count} items`);
   if (!t.counts && (t.type === "expense" || t.type === "income")) sub.push("not counted as spending or income");
@@ -516,7 +534,7 @@ function rowView(t) {
 function rowHtml(t) {
   const v = rowView(t);
   return `<button class="row ${t.tone === "income" ? "income" : ""}" data-tx="${t.id}">
-    ${icon(t.category, v.kind)}
+    ${icon(t.category, v.kind, 0, t.merchant)}
     <span class="mid"><div class="title">${esc(v.title)}</div>${v.sub ? `<div class="sub">${esc(v.sub)}</div>` : ""}</span>
     <span class="amt ${t.tone}">${v.amount}</span></button>`;
 }
@@ -576,7 +594,7 @@ function catHtml(g, spending) {
     <div class="l1">${icon(g.name)}<span class="name">${esc(g.name)}</span><span class="val">${esc(money(g.amount_eur))}${delta}</span></div>
     <div class="bar"><i style="width:${Math.max(0, Math.min(100, g.pct))}%;background:${color}"></i></div>
     ${open ? `<div class="open-cat">
-      ${g.kids.map(k => `<div class="kid"><span>${emojiFor(k.category) || "·"} ${esc(k.category)} · ${k.count}×</span><b class="num">${esc(money(k.amount_eur))}</b></div>`).join("")}
+      ${g.kids.map(k => `<div class="kid"><span>${chipIcon(k.category)} ${esc(k.category)} · ${k.count}×</span><b class="num">${esc(money(k.amount_eur))}</b></div>`).join("")}
       <div class="acts"><button class="link" data-records="${esc(g.name)}">Show records</button>
       ${spending ? `<button class="link" data-why="${esc(g.name)}">Ask Claude why ↗</button>` : ""}</div></div>` : ""}
   </div>`;
@@ -772,7 +790,7 @@ function renderForm(s) {
   <div class="amount-in"><div class="wrap"><span class="sign">${t === "expense" ? MINUS + " " : t === "income" || t === "refund" ? "+ " : ""}€</span>
     <input id="f-amount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(v.amount)}" aria-label="Amount" ${editing ? "" : "autofocus"}></div>
     <div class="ctx">${esc(ctx)}</div></div>
-  ${chips.length ? `<div class="label">Category</div><div class="chips">${chips.map(c => `<button class="chip ${c === v.category ? "on" : ""}" data-cat-pick="${esc(c)}">${emojiFor(c) || "•"} ${esc(c)}</button>`).join("")}
+  ${chips.length ? `<div class="label">Category</div><div class="chips">${chips.map(c => `<button class="chip ${c === v.category ? "on" : ""}" data-cat-pick="${esc(c)}">${chipIcon(c)} ${esc(c)}</button>`).join("")}
      <span class="chip ${v.category && !chips.includes(v.category) ? "on" : ""}" style="padding:0 6px 0 12px"><select id="f-category-more" aria-label="All categories" style="border:0;background:transparent;outline:0;max-width:150px;color:inherit">${catOptions(chips.includes(v.category) ? "" : v.category, "More…")}</select></span></div>` : ""}
   ${!fixed ? `<div class="card fields" style="margin-top:14px">
     ${t === "income" ? `<div class="field"><label for="f-category">Category</label><select id="f-category">${catOptions(v.category, "No category")}</select></div>` : ""}
@@ -907,7 +925,7 @@ function renderDetail(s) {
   const items = s.full ? s.full.items : [];
   return sheetTop(TYPE_LABEL[t.type], !!s.back) + `
   ${s.error ? `<div class="msg err">${esc(s.error)}</div>` : ""}
-  <div class="detail-amt"><div style="display:flex;justify-content:center">${icon(t.category, v.kind, 52)}</div>
+  <div class="detail-amt"><div style="display:flex;justify-content:center">${icon(t.category, v.kind, 52, t.merchant)}</div>
     <div class="big amt ${t.tone}" style="margin-top:8px">${v.amount}</div><div class="what">${esc(v.title)}</div></div>
   <div class="card kv">
     <div><span>When</span><span>${esc(dayLabel(t.day))}, ${esc(timeOf(t.occurred_at))}</span></div>
