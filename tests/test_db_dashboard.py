@@ -80,7 +80,8 @@ def test_coins_are_shown_apart_from_the_euro_total(world):
 
 def test_comparison_uses_the_same_days_of_last_month(world):
     conn, now = world
-    record(conn, now, T(amount_eur=D("40"), category="Test Groceries Alpha", date="2026-05-10"),
+    record(conn, now, T(amount_eur=D("1"), category="Test Rent Omega", date="2026-04-20"),          # tracking began earlier
+           T(amount_eur=D("40"), category="Test Groceries Alpha", date="2026-05-10"),
            T(amount_eur=D("99"), category="Test Groceries Alpha", date="2026-05-20"),    # after 15 May: not compared
            T(amount_eur=D("25"), category="Test Groceries Alpha"))
     d = dashboard(conn, AMS, now, *MONTH)
@@ -146,3 +147,25 @@ def test_voided_records_disappear(world):
     tx.void_transaction(conn, saved.transaction_ids[0], "entered twice")
     d = dashboard(conn, AMS, now, *MONTH)
     assert d.spending_eur == 0 and all(t.id != saved.transaction_ids[0] for t in d.transactions)
+
+
+def test_search_and_category_narrow_only_the_list(world):
+    conn, now = world
+    record(conn, now, T(amount_eur=D("3"), category="Test Groceries Alpha", merchant="Oat Corner", note="50% off"),
+           T(amount_eur=D("7"), category="Test Rent Omega"))
+    found = dashboard(conn, AMS, now, *MONTH, text="oat corner")
+    assert [t.merchant for t in found.transactions] == ["Oat Corner"] and found.spending_eur == D("10")
+    assert [t.merchant for t in dashboard(conn, AMS, now, *MONTH, text="50%").transactions] == ["Oat Corner"]
+    only_literal = dashboard(conn, AMS, now, *MONTH, text="%").transactions          # % is a literal, not "anything"
+    assert [t.merchant for t in only_literal] == ["Oat Corner"]
+    assert {t.category for t in dashboard(conn, AMS, now, *MONTH, category="Test Rent Omega").transactions} == {
+        "Test Rent Omega"}
+
+
+def test_no_comparison_with_a_stretch_before_tracking_began(world):
+    conn, now = world
+    record(conn, now, T(amount_eur=D("40"), category="Test Groceries Alpha", date="2026-05-10"),
+           T(amount_eur=D("25"), category="Test Groceries Alpha"))
+    d = dashboard(conn, AMS, now, *MONTH)          # 1–15 May would start before the first record (10 May)
+    assert d.prev_from is None and d.prev_spending_eur is None
+    assert d.spending_groups[0].prev_amount_eur is None

@@ -117,12 +117,14 @@ def open_app(view: Literal["transactions", "report", "accounts", "add"] = "trans
            annotations=ToolAnnotations(title="App screen data", read_only_hint=True))
 @logged_tool
 def app_dashboard(date_from: str | None = None, date_to: str | None = None,
-                  account: str | None = None, limit: int = dashboard_service.DEFAULT_LIMIT) -> DashboardOut:
+                  account: str | None = None, limit: int = dashboard_service.DEFAULT_LIMIT,
+                  text: str | None = None, category: str | None = None) -> DashboardOut:
     """Data for the app screen (called by the app page, not by Claude): balance, safe to spend, totals with
     last month's for comparison, chart series, category groups, list rows, quick-add categories, accounts
-    and categories for one period and optional account."""
+    and categories for one period and optional account. text / category narrow only the list (search)."""
     with db.tx() as conn:
-        return dashboard_service.dashboard(conn, settings().timezone, _now(), date_from, date_to, account, limit)
+        return dashboard_service.dashboard(conn, settings().timezone, _now(), date_from, date_to, account, limit,
+                                           text, category)
 
 
 @apps.tool(resource_uri=APP_URI, visibility=["app"],

@@ -141,7 +141,11 @@ def _look(type_: str, amount: Decimal, kind: str | None, from_acc: int, to_acc: 
     return ("−" if amount < 0 else "+"), "neutral", False          # opening, revaluation
 
 
-def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, limit: int) -> tuple[list[TxRow], bool]:
+def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, limit: int,
+          text: str | None = None, category_id: int | None = None) -> tuple[list[TxRow], bool]:
+    like = None
+    if text and text.strip():
+        like = "%" + text.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     rows = conn.execute(
         "SELECT t.id, t.occurred_at, t.occurred_at::date, t.type, t.amount_eur, t.account_id, t.to_account_id,"
         "       a.name, ta.name, c.name, p.name, c.kind, t.merchant, t.note, t.tags, t.units, t.unit,"
@@ -151,8 +155,12 @@ def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, lim
         "LEFT JOIN categories p ON p.id = c.parent_id "
         "WHERE t.status = 'active' AND t.occurred_at::date BETWEEN %(start)s AND %(end)s "
         "AND (%(acc)s::int IS NULL OR t.account_id = %(acc)s OR t.to_account_id = %(acc)s) "
+        "AND (%(cat)s::int IS NULL OR c.id = %(cat)s OR c.parent_id = %(cat)s) "
+        "AND (%(like)s::text IS NULL OR t.merchant ILIKE %(like)s OR t.note ILIKE %(like)s OR c.name ILIKE %(like)s "
+        "     OR p.name ILIKE %(like)s OR EXISTS (SELECT 1 FROM items i WHERE i.transaction_id = t.id "
+        "     AND (i.name_raw ILIKE %(like)s OR i.name_clean ILIKE %(like)s))) "
         "ORDER BY t.occurred_at DESC, t.id DESC LIMIT %(limit)s",
-        {"start": start, "end": end, "acc": acc, "limit": limit + 1}).fetchall()
+        {"start": start, "end": end, "acc": acc, "limit": limit + 1, "like": like, "cat": category_id}).fetchall()
     out = []
     for r in rows[:limit]:
         (tid, when, day, type_, amount, from_acc, to_acc, account, to_account, category, parent, kind,
@@ -214,7 +222,9 @@ def _quick(conn: psycopg.Connection, today: date) -> list[str]:
 
 
 def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: str | None = None,
-              date_to: str | None = None, account: str | None = None, limit: int = DEFAULT_LIMIT) -> DashboardOut:
+              date_to: str | None = None, account: str | None = None, limit: int = DEFAULT_LIMIT,
+              text: str | None = None, category: str | None = None) -> DashboardOut:
+    """text / category narrow only the list (search, "show records" of a category); totals stay for the period."""
     today = now.astimezone(tz).date()
     start, end = period(date_from, date_to, today)
     acc, acc_name = _account(conn, account)
@@ -225,12 +235,20 @@ def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: 
     if first and start < first <= end:
         start = first                      # "all time" begins at the first record (of this account)
     prev = None if from_the_beginning else previous_period(start, end)   # nothing recorded before to compare
+    if prev and first and prev[0] < first:
+        prev = None                        # tracking started inside that stretch: a comparison would mislead
     limit = max(1, min(limit, MAX_LIMIT))
 
     spending, income = _totals(conn, start, end, acc)
     prev_spending, prev_income = _totals(conn, prev[0], prev[1], acc) if prev else (None, None)
     month_bucket = (end - start).days > MONTH_BUCKET_AFTER_DAYS
-    transactions, has_more = _rows(conn, start, end, acc, limit)
+    category_id = None
+    if category:
+        row = conn.execute("SELECT id FROM categories WHERE lower(name) = lower(%s)", (category.strip(),)).fetchone()
+        if not row:
+            raise UserError("unknown_category", f'No category called "{category}".')
+        category_id = row[0]
+    transactions, has_more = _rows(conn, start, end, acc, limit, text, category_id)
     accounts = list_accounts(conn)
 
     return DashboardOut(
