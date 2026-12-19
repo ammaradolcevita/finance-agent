@@ -256,6 +256,46 @@ class BalanceOut(BaseModel):
     note: str | None = None
 
 
+class DayTotal(BaseModel):
+    day: date = Field(description="The day, or the first day of the month when bucket = month")
+    spent_eur: Decimal
+    income_eur: Decimal
+
+
+class CategoryTotal(BaseModel):
+    category: str
+    parent: str | None = None
+    amount_eur: Decimal
+    count: int
+
+
+class DashboardOut(BaseModel):
+    """Everything the in-chat app screen needs for one period, calculated by code in one call."""
+    today: date
+    date_from: date
+    date_to: date
+    account: str | None = Field(None, description="The account filter, or None for all accounts")
+    income_eur: Decimal = Field(description="Real income in the period (loans excluded)")
+    spending_eur: Decimal = Field(description="Spending in the period (refunds subtracted, loans excluded)")
+    net_eur: Decimal = Field(description="income − spending")
+    balance_eur: Decimal | None = Field(None, description="Current balance of the account, or of all EUR accounts")
+    bucket: Literal["day", "month"] = Field(description="How by_period is grouped (month for long periods)")
+    by_period: list[DayTotal]
+    spending_by_category: list[CategoryTotal]
+    income_by_category: list[CategoryTotal]
+    transactions: list[TransactionOut]
+    truncated: bool = Field(description="True if the period has more transactions than were returned")
+    accounts: list[AccountOut]
+    categories: list[CategoryOut]
+
+
+class OpenAppOut(BaseModel):
+    view: Literal["transactions", "report", "accounts", "add"]
+    date_from: date
+    date_to: date
+    message: str
+
+
 class OverviewOut(BaseModel):
     date_from: date
     date_to: date
