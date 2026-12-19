@@ -25,15 +25,15 @@
   --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif);
   color-scheme: light;
 }
-:root[data-theme="dark"] {   /* warm dark: coffee browns instead of cold greys */
-  --bg: #16130f; --surface: #211c17; --surface-2: #2b241d; --line: #342c24;
-  --text: #f3ece2; --muted: #a99b8a; --faint: #6c6053;
-  --accent: #e3b25b; --accent-ink: #2a1d07; --accent-text: #e9bd6c;
-  --inc: #8fc79a; --inc-tint: #1c271d; --inc-line: #263526;
-  --danger: #f0907d; --danger-soft: rgba(240,144,125,.12); --warn-soft: rgba(227,178,91,.12); --warn-text: #e9bd6c;
-  --hero-bg: #3a2f24; --hero-text: #f6eee2; --hero-muted: #c4b29b; --hero-chip: #4a3d2f;
-  --hero-good: #c6dfb4; --hero-warn: #f1cf8e; --hero-in: #a9d8a8;
-  --bar: #3d342a;
+:root[data-theme="dark"] {   /* dark keeps the original v2 look: neutral greys, gold accent */
+  --bg: #111113; --surface: #1c1c1e; --surface-2: #26262a; --line: #2c2c30;
+  --text: #f2f2f3; --muted: #98989f; --faint: #5f5f66;
+  --accent: #f5bd5b; --accent-ink: #231a05; --accent-text: #f5bd5b;
+  --inc: #5fd39a; --inc-tint: #14261d; --inc-line: #1d3a2a;
+  --danger: #ff7a6e; --danger-soft: rgba(255,122,110,.12); --warn-soft: rgba(245,189,91,.12); --warn-text: #f5bd5b;
+  --hero-bg: #1c1c1e; --hero-text: #f2f2f3; --hero-muted: #98989f; --hero-chip: #14261d;
+  --hero-good: #5fd39a; --hero-warn: #f5bd5b; --hero-in: #5fd39a;
+  --bar: #3a3a40;
   --shadow: none; color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -67,7 +67,8 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .card { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); }
 :root[data-theme="dark"] .card { border: 1px solid var(--line); }
 .hero { padding: 18px 18px 14px; border-radius: 22px; background: var(--hero-bg); color: var(--hero-text); box-shadow: 0 6px 20px rgba(59,50,42,.18); }
-:root[data-theme="dark"] .hero { border: 0; box-shadow: none; }
+:root[data-theme="dark"] .hero { border: 1px solid var(--line); box-shadow: none; }
+:root[data-theme="dark"] .safe.tight { background: rgba(245,189,91,.12); }
 .hero .label { font-size: 13px; color: var(--hero-muted); }
 .hero .big { font-size: 40px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; margin: 2px 0 4px; }
 .hero .big .cents { font-size: .55em; color: var(--hero-muted); font-weight: 600; }
