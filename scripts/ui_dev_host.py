@@ -35,7 +35,7 @@ from app import db  # noqa: E402
 PORT = 8765
 LOCAL_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 # Only the tools the app page uses; anything else is refused (least privilege, even on the laptop).
-PAGE_TOOLS = {"open_app", "app_dashboard", "preview_transactions", "save_draft", "update_transaction",
+PAGE_TOOLS = {"open_app", "app_dashboard", "app_transaction", "preview_transactions", "save_draft", "update_transaction",
               "void_transaction", "add_account", "update_account"}
 
 
@@ -55,7 +55,9 @@ def open_practice_connection() -> psycopg.Connection:
     if m and _host(m.group(1)) == _host(url):
         raise SystemExit("APP_DATABASE_URL points to PRODUCTION. The dev host only runs on the practice branch.")
     conn = psycopg.connect(url, connect_timeout=10)
-    conn.execute("SELECT 1")        # opens the outer transaction; from now on every block is a savepoint
+    # The database ends transactions that sit idle for minutes; this host keeps one open on purpose (so it can
+    # roll everything back at the end), so it switches that timer off for its own connection only.
+    conn.execute("SET idle_in_transaction_session_timeout = 0")   # also opens the outer transaction
     return conn
 
 
@@ -172,7 +174,8 @@ const frame = document.getElementById('frame'), chat = document.getElementById('
 // ?drive=1 lets a test script reach inside the frame (same origin); normal mode is isolated like in Claude.
 if (new URLSearchParams(location.search).has('drive')) frame.sandbox.add('allow-same-origin');
 fetch('/app.html').then(r => r.text()).then(html => { frame.srcdoc = html; });   // like Claude: the page arrives as text
-let theme = 'dark', mode = 'inline';
+let theme = 'light', mode = 'inline';
+document.body.classList.add('light');
 const ctx = () => ({theme, displayMode: mode, availableDisplayModes: ['inline','fullscreen'], platform: 'web', locale: 'en-GB', timeZone: 'Europe/Amsterdam'});
 const send = (m) => frame.contentWindow.postMessage({jsonrpc:'2.0', ...m}, '*');
 const log = (t) => document.getElementById('log').append(t + '\\n');
