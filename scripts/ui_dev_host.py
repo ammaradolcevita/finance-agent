@@ -64,7 +64,8 @@ def open_practice_connection() -> psycopg.Connection:
 # --- made-up demo data (all of it is rolled back at the end) -------------------------------------------
 
 CATEGORIES = [  # name, kind, parent
-    ("Groceries", "regular", None), ("Supermarket", "regular", "Groceries"), ("Bakery", "regular", "Groceries"),
+    ("Groceries", "regular", None), ("Albert Heijn", "regular", "Groceries"), ("Jumbo", "regular", "Groceries"),
+    ("Supermarket", "regular", "Groceries"), ("Bakery", "regular", "Groceries"),
     ("Market", "regular", "Groceries"), ("Cafes & eating out", "regular", None), ("Transport", "regular", None),
     ("Subscriptions", "regular", None), ("Clothes", "regular", None), ("Home", "regular", None),
     ("Rent", "structural", None), ("Salary", "regular", None), ("Side income", "regular", None),
@@ -126,7 +127,8 @@ def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
             items.append(T(type="income", amount_eur=D("180"), category="Side income", date=d, note="design job"))
         for _ in range(rnd.choice([0, 1, 1, 2, 2, 3])):
             cat, merchant, lo, hi, note = rnd.choice([
-                ("Supermarket", "FreshMart", 6, 48, None), ("Supermarket", "Corner Market", 3, 22, None),
+                ("Albert Heijn", "Albert Heijn", 6, 48, None), ("Jumbo", "Jumbo", 4, 35, None),
+                ("Supermarket", "Corner Market", 3, 22, None),
                 ("Bakery", "Bread & Co", 2, 9, "croissants"), ("Market", "Saturday market", 5, 25, "vegetables"),
                 ("Cafes & eating out", "Blue Cup Cafe", 3, 9, "coffee"),
                 ("Cafes & eating out", "Noodle Bar", 11, 28, "dinner with friends"),
