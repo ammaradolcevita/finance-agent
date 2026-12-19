@@ -16,8 +16,8 @@ from zoneinfo import ZoneInfo
 import psycopg
 
 from app.errors import UserError
-from app.models import (CategoryGroup, CategoryTotal, CoinHolding, DashboardOut, DayTotal, Hero, SafeToSpend,
-                        TxRow)
+from app.models import (AccountGroup, CategoryGroup, CategoryTotal, CoinHolding, DashboardOut, DayTotal, Hero,
+                        SafeToSpend, TxRow)
 from app.services import forecast as forecast_service
 from app.services.accounts import list_accounts
 from app.services.context import build_context, fetch_categories
@@ -246,6 +246,17 @@ def _quick(conn: psycopg.Connection, today: date) -> list[str]:
     return used
 
 
+def _account_groups(accounts: list) -> list[AccountGroup]:
+    groups: dict[str, AccountGroup] = {}
+    for a in accounts:
+        if a.group_name:
+            g = groups.setdefault(a.group_name, AccountGroup(name=a.group_name, total_eur=ZERO, accounts=[]))
+            g.accounts.append(a.name)
+            if a.unit == "EUR" and a.balance_eur is not None:
+                g.total_eur += a.balance_eur
+    return sorted(groups.values(), key=lambda g: g.name.lower())
+
+
 def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: str | None = None,
               date_to: str | None = None, account: str | None = None, limit: int = DEFAULT_LIMIT,
               text: str | None = None, category: str | None = None) -> DashboardOut:
@@ -290,5 +301,5 @@ def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: 
         spending_groups=_groups(conn, "v_spending", start, end, prev, acc),
         income_groups=_groups(conn, "v_income", start, end, prev, acc),
         transactions=transactions, has_more=has_more, quick_categories=_quick(conn, today),
-        accounts=accounts, categories=build_context(fetch_categories(conn), tz, now).categories,
+        accounts=accounts, account_groups=_account_groups(accounts), categories=build_context(fetch_categories(conn), tz, now).categories,
     )

@@ -335,6 +335,12 @@ class TxRow(BaseModel):
     items_count: int = 0
 
 
+class AccountGroup(BaseModel):
+    name: str
+    total_eur: Decimal = Field(description="Sum of the euro accounts in the group")
+    accounts: list[str]
+
+
 class DashboardOut(BaseModel):
     """Everything the in-chat app screen needs for one period, calculated by code in one call."""
     today: date
@@ -358,6 +364,7 @@ class DashboardOut(BaseModel):
     has_more: bool
     quick_categories: list[str] = Field(description="Most used spending categories lately, for one-tap adding")
     accounts: list[AccountOut]
+    account_groups: list[AccountGroup] = Field(default_factory=list, description="Folders of accounts, A–Z")
     categories: list[CategoryOut]
 
 

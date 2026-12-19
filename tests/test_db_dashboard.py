@@ -174,11 +174,13 @@ def test_no_comparison_with_a_stretch_before_tracking_began(world):
 # --- groups, daily plan, icons (migration 003) ----------------------------------------------
 
 def test_accounts_can_sit_in_groups(world):
-    conn, _ = world
+    conn, _ = world      # _ is the fixed clock
     acc.update_account(conn, "Test Card", group="Spending ")
     acc.update_account(conn, "Test Main Bank", group="Spending", sort_order=2)
     groups = {a.name: (a.group_name, a.sort_order) for a in acc.list_accounts(conn)}
     assert groups["Test Card"] == ("Spending", 0) and groups["Test Main Bank"] == ("Spending", 2)
+    folder = dashboard(conn, AMS, _, *MONTH).account_groups[0]
+    assert (folder.name, folder.total_eur, folder.accounts) == ("Spending", D("750"), ["Test Card", "Test Main Bank"])
     acc.update_account(conn, "Test Card", group="")                 # out of the group again
     assert {a.name: a.group_name for a in acc.list_accounts(conn)}["Test Card"] is None
 
