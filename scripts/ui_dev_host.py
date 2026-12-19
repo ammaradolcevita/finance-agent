@@ -33,6 +33,10 @@ sys.path.insert(0, str(REPO))
 from app import db  # noqa: E402
 
 PORT = 8765
+LOCAL_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
+# Only the tools the app page uses; anything else is refused (least privilege, even on the laptop).
+PAGE_TOOLS = {"open_app", "app_dashboard", "preview_transactions", "save_draft", "update_transaction",
+              "void_transaction", "add_account", "update_account"}
 
 
 def _host(url: str | None) -> str | None:
@@ -175,7 +179,7 @@ const log = (t) => document.getElementById('log').append(t + '\\n');
 function setW(w){ chat.style.setProperty('--w', w + 'px'); }
 function toggleTheme(){ theme = theme === 'dark' ? 'light' : 'dark'; document.body.classList.toggle('light', theme==='light');
   send({method:'ui/notifications/host-context-changed', params:{theme}}); }
-async function call(name, args){ const r = await fetch('/call', {method:'POST', headers:{'content-type':'application/json'},
+async function call(name, args){ const r = await fetch('/call', {method:'POST', headers:{'content-type':'application/json', 'x-dev-host': '1'},
   body: JSON.stringify({name, arguments: args || {}})}); return r.json(); }
 window.addEventListener('message', async (e) => {
   if (e.source !== frame.contentWindow) return;
@@ -218,14 +222,25 @@ def main() -> None:
     seed_demo(conn, server._now())
     lock = asyncio.Lock()
 
+    def local_only(request: Request) -> bool:
+        # Blocks "DNS rebinding": a web page on another site whose name secretly points to 127.0.0.1.
+        return request.headers.get("host", "") in LOCAL_HOSTS
+
     async def index(request: Request) -> HTMLResponse:
-        return HTMLResponse(HARNESS)
+        return HTMLResponse(HARNESS) if local_only(request) else HTMLResponse("forbidden", status_code=403)
 
     async def app_page(request: Request) -> HTMLResponse:
-        return HTMLResponse(server.APP_HTML)
+        return HTMLResponse(server.APP_HTML) if local_only(request) else HTMLResponse("forbidden", status_code=403)
 
     async def call(request: Request) -> JSONResponse:
+        # Other websites open in the browser can't send this custom header without the browser asking first
+        # (a "preflight"), and we never answer that, so only our own page can call tools.
+        if (not local_only(request) or request.headers.get("x-dev-host") != "1"
+                or not request.headers.get("content-type", "").startswith("application/json")):
+            return JSONResponse({"error": "forbidden"}, status_code=403)
         body = await request.json()
+        if body.get("name") not in PAGE_TOOLS:
+            return JSONResponse({"error": "tool not available in the dev host"}, status_code=403)
         async with lock:
             try:
                 result = await server.mcp.call_tool(body["name"], body.get("arguments") or {})
