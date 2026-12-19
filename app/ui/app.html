@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Finance Agent</title>
+<!--
+  The Finance Agent app screen (MCP App). Claude shows this page inside the chat in a sandboxed frame.
+  It has no network access of its own: every piece of data comes from our MCP tools, called through
+  Claude with postMessage (JSON-RPC 2.0). Totals are calculated by the server; this page only draws them.
+  Saving always goes preview_transactions → the user's own "Save" tap → save_draft, like in the chat.
+  Public file: no personal data in here.
+-->
+<style>
+:root {
+  --bg: #0c0c0d; --surface: #18181a; --surface-2: #232326; --line: #2b2b2f;
+  --text: #f3f3f4; --muted: #8e8e94; --faint: #5f5f66;
+  --accent: #f5bd5b; --accent-ink: #231a05; --accent-soft: rgba(245, 189, 91, .14);
+  --pos: #f5bd5b; --danger: #ff6d5e; --danger-soft: rgba(255, 109, 94, .12);
+  --radius: 14px; --radius-sm: 10px;
+  --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif);
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f5f4f0; --surface: #ffffff; --surface-2: #f0eee8; --line: #e5e2da;
+  --text: #17171a; --muted: #6c6c72; --faint: #a3a3a8;
+  --accent: #e8a234; --accent-ink: #2a1c02; --accent-soft: rgba(232, 162, 52, .14);
+  --pos: #b67409; --danger: #d64534; --danger-soft: rgba(214, 69, 52, .09);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font-family: var(--font); color: var(--text); font-size: 15px; line-height: 1.35;
+       -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+#app { background: var(--bg); border-radius: 18px; overflow: hidden; max-width: 760px; margin: 0 auto;
+       padding-bottom: 8px; min-height: 120px; }
+.hidden { display: none !important; }
+
+/* header */
+.top { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; }
+.acct-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 18px; }
+.acct-pick select { appearance: none; -webkit-appearance: none; background: transparent; border: 0; font-weight: 650;
+                    font-size: 18px; padding: 2px 18px 2px 0; max-width: 100%; text-overflow: ellipsis; cursor: pointer;
+                    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+                                      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+                    background-position: right 6px center, right 1px center; background-size: 5px 5px; background-repeat: no-repeat; }
+.acct-pick select option { background: var(--surface); color: var(--text); }
+.wallet { width: 26px; height: 26px; border-radius: 7px; background: var(--surface-2); display: grid; place-items: center; flex: none; }
+.icon-btn { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--accent);
+            border: 1.5px solid var(--accent); }
+.icon-btn.solid { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.icon-btn svg { width: 18px; height: 18px; }
+
+/* segmented controls and tabs */
+.tabs { display: flex; gap: 2px; margin: 6px 16px 2px; background: var(--surface); padding: 3px; border-radius: 12px; }
+.tabs button { flex: 1; padding: 8px 4px; border-radius: 9px; font-weight: 600; color: var(--muted); font-size: 14px; }
+.tabs button.on { background: var(--surface-2); color: var(--text); }
+.periods { display: flex; gap: 18px; overflow-x: auto; padding: 10px 16px 0; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.periods::-webkit-scrollbar { display: none; }
+.periods button { white-space: nowrap; padding: 6px 0 9px; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; }
+.periods button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.custom { display: flex; gap: 8px; align-items: center; padding: 10px 16px 0; color: var(--muted); font-size: 13px; }
+.custom input { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; flex: 1; min-width: 0; }
+
+/* summary */
+.summary { display: grid; grid-template-columns: 1fr 1fr; margin: 12px 16px 4px; background: var(--surface);
+           border-radius: var(--radius); overflow: hidden; }
+.summary > div { padding: 12px 14px; }
+.summary > div:nth-child(odd) { border-right: 1px solid var(--line); }
+.summary > div:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+.summary .label { color: var(--muted); font-size: 13px; }
+.summary .num { font-size: 20px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.summary .num.pos { color: var(--pos); }
+.summary > div:nth-child(even) { text-align: right; }
+
+/* list */
+.day { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; padding: 16px 16px 6px; }
+.rows { background: var(--surface); margin: 0 16px; border-radius: var(--radius); overflow: hidden; }
+.row { display: flex; gap: 12px; align-items: flex-start; padding: 11px 14px; width: 100%; text-align: left; }
+.row + .row { border-top: 1px solid var(--line); }
+.row:active { background: var(--surface-2); }
+.dot { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; font-weight: 700;
+       font-size: 14px; color: #fff; }
+.row .mid { flex: 1; min-width: 0; }
+.row .title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .sub { color: var(--muted); font-size: 13px; margin-top: 1px; display: -webkit-box; -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical; overflow: hidden; }
+.row .amt { font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; padding-top: 1px; }
+.amt.pos { color: var(--pos); }
+.amt.neutral { color: var(--muted); }
+.empty { text-align: center; color: var(--muted); padding: 34px 16px 22px; }
+.empty b { display: block; color: var(--text); font-size: 16px; margin-bottom: 4px; }
+.note-line { color: var(--muted); font-size: 12.5px; text-align: center; padding: 12px 16px 0; }
+
+/* report */
+.chart-card { background: var(--surface); margin: 12px 16px 0; border-radius: var(--radius); padding: 12px 10px 8px; }
+.chart-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px 6px; }
+.chart-head .label { color: var(--muted); font-size: 13px; }
+.chart-head .val { font-weight: 650; font-variant-numeric: tabular-nums; }
+svg.bars { width: 100%; height: 170px; display: block; }
+svg.bars .grid { stroke: var(--line); stroke-dasharray: 3 4; }
+svg.bars text { fill: var(--muted); font-size: 11px; font-family: var(--font); }
+svg.bars rect.bar { fill: var(--faint); }
+svg.bars rect.bar.on { fill: var(--accent); }
+svg.bars rect.hit { fill: transparent; cursor: pointer; }
+.donut-wrap { display: flex; gap: 14px; align-items: center; padding: 6px 6px 4px; }
+.donut-wrap svg { width: 118px; height: 118px; flex: none; }
+.legend { flex: 1; min-width: 0; display: grid; gap: 5px; font-size: 13px; }
+.legend div { display: flex; align-items: center; gap: 7px; }
+.legend i { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.legend span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legend em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cat { padding: 11px 14px; }
+.cat + .cat, .sumrow + .cat { border-top: 1px solid var(--line); }
+.cat .line1 { display: flex; align-items: center; gap: 10px; }
+.cat .name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat .pct { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.cat .val { font-weight: 650; font-variant-numeric: tabular-nums; min-width: 84px; text-align: right; }
+.track { height: 5px; background: var(--surface-2); border-radius: 3px; margin: 8px 0 0 44px; overflow: hidden; }
+.track i { display: block; height: 100%; border-radius: 3px; }
+.kids { margin: 8px 0 0 44px; display: grid; gap: 6px; font-size: 13.5px; }
+.kids div { display: flex; justify-content: space-between; color: var(--muted); }
+.kids b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.sumrow { display: flex; justify-content: space-between; padding: 12px 14px; font-weight: 650; }
+.sumrow span:first-child { display: flex; gap: 10px; align-items: center; }
+.sigma { width: 34px; text-align: center; color: var(--muted); font-size: 18px; }
+.chev { color: var(--faint); font-size: 12px; transition: transform .15s; }
+.chev.open { transform: rotate(90deg); }
+
+/* accounts */
+.acc .title { display: flex; gap: 6px; align-items: center; }
+.badge { font-size: 10.5px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--accent);
+         border: 1px solid var(--accent); border-radius: 5px; padding: 0 4px; }
+
+/* buttons */
+.btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 14px;
+       border-radius: var(--radius); font-weight: 650; font-size: 16px; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); }
+.btn.ghost { background: var(--surface); color: var(--accent); }
+.btn.danger { background: var(--danger-soft); color: var(--danger); }
+.btn:disabled { opacity: .55; cursor: default; }
+.btns { display: grid; gap: 10px; padding: 16px; }
+.btns.two { grid-template-columns: 1fr 1fr; }
+.link { color: var(--accent); font-weight: 600; }
+
+/* forms */
+.form-top { display: flex; align-items: center; gap: 10px; padding: 14px 16px 4px; }
+.form-top h2 { flex: 1; margin: 0; font-size: 17px; text-align: center; }
+.form-top .x { width: 36px; height: 36px; display: grid; place-items: center; color: var(--accent); }
+.amount-in { display: flex; justify-content: flex-end; align-items: baseline; gap: 8px; padding: 18px 16px 14px;
+             border-bottom: 1px solid var(--line); margin: 0 16px; }
+.amount-in span { font-size: 30px; color: var(--muted); white-space: nowrap; flex: none; }
+.amount-in input { background: transparent; border: 0; outline: 0; text-align: right; font-size: 40px; font-weight: 300;
+                   width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+.fields { margin: 0 16px; }
+.field { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); min-height: 52px; }
+.field > label { color: var(--muted); width: 104px; flex: none; }
+.field input, .field select, .field textarea { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0;
+       text-align: right; padding: 4px 0; }
+.field textarea { text-align: left; resize: vertical; min-height: 44px; background: var(--surface); border-radius: 8px; padding: 8px; }
+.field select { appearance: none; -webkit-appearance: none; text-align-last: right; cursor: pointer; }
+.field select option, .field select optgroup { background: var(--surface); color: var(--text); text-align: left; }
+.field input::placeholder, .field textarea::placeholder { color: var(--faint); }
+.field.stack { flex-direction: column; align-items: stretch; gap: 6px; }
+.field.stack > label { width: auto; }
+.msg { margin: 12px 16px 0; padding: 11px 13px; border-radius: var(--radius-sm); font-size: 14px; }
+.msg.warn { background: var(--accent-soft); }
+.msg.err { background: var(--danger-soft); color: var(--danger); }
+.msg ul { margin: 4px 0 0; padding-left: 18px; }
+.confirm-list { background: var(--surface); margin: 12px 16px 0; border-radius: var(--radius); }
+.confirm-list div { padding: 12px 14px; }
+.confirm-list div + div { border-top: 1px solid var(--line); }
+.confirm-list small { color: var(--muted); display: block; margin-bottom: 2px; }
+.detail-amt { text-align: center; padding: 18px 16px 4px; }
+.detail-amt .big { font-size: 34px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.detail-amt .kind { color: var(--muted); margin-top: 2px; }
+.kv { background: var(--surface); margin: 14px 16px 0; border-radius: var(--radius); }
+.kv div { display: flex; gap: 14px; justify-content: space-between; padding: 11px 14px; }
+.kv div + div { border-top: 1px solid var(--line); }
+.kv span:first-child { color: var(--muted); flex: none; }
+.kv span:last-child { text-align: right; word-break: break-word; }
+.items { margin: 14px 16px 0; background: var(--surface); border-radius: var(--radius); padding: 6px 14px; font-size: 14px; }
+.items div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; }
+.items div span:last-child { font-variant-numeric: tabular-nums; }
+
+/* loading, toast */
+.loading { height: 2px; margin: 0 16px; overflow: hidden; }
+.loading i { display: block; height: 100%; width: 40%; background: var(--accent); animation: slide 1s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+.toast { position: sticky; bottom: 8px; margin: 10px 16px 0; background: var(--text); color: var(--bg); border-radius: 12px;
+         padding: 11px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-weight: 550;
+         box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.toast button { color: var(--accent); font-weight: 700; }
+:root[data-theme="light"] .toast button { color: #ffd38a; }
+.ask { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 14px 16px 0; padding: 12px;
+       border-radius: var(--radius); border: 1px dashed var(--line); color: var(--muted); width: calc(100% - 32px); }
+.ask:hover { color: var(--accent); border-color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="app"><div class="empty"><b>Finance Agent</b>Connecting…</div></div>
+
+<script>
+"use strict";
+/* ============================================================================
+   1. Bridge to Claude (the "host"): JSON-RPC 2.0 over postMessage.
+   The page never talks to the internet; it asks Claude to call our MCP tools.
+   ========================================================================== */
+const Bridge = (() => {
+  let nextId = 1;
+  const pending = new Map();
+  const handlers = {};
+  const send = (msg) => window.parent.postMessage({ jsonrpc: "2.0", ...msg }, "*");
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) return;           // only our host may talk to us
+    const msg = event.data;
+    if (!msg || msg.jsonrpc !== "2.0") return;
+    if (msg.id !== undefined && !msg.method) {             // a response to one of our requests
+      const p = pending.get(msg.id);
+      if (!p) return;
+      pending.delete(msg.id);
+      msg.error ? p.reject(new Error(msg.error.message || "Request failed")) : p.resolve(msg.result);
+      return;
+    }
+    if (msg.method) {
+      const handler = handlers[msg.method];
+      let result = {};
+      try { result = handler ? handler(msg.params || {}) || {} : {}; } catch (e) { console.error(e); }
+      if (msg.id !== undefined) send({ id: msg.id, result });   // requests (ping, teardown) get an answer
+    }
+  });
+
+  return {
+    inHost: window.parent !== window,
+    on(method, fn) { handlers[method] = fn; },
+    notify(method, params = {}) { send({ method, params }); },
+    request(method, params = {}, timeoutMs = 60000) {
+      const id = nextId++;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        send({ id, method, params });
+        setTimeout(() => {
+          if (pending.delete(id)) reject(new Error("Claude didn't answer in time. Try again."));
+        }, timeoutMs);
+      });
+    },
+  };
+})();
+
+/** Call one of our MCP tools through Claude; returns its structured answer or throws a readable error. */
+async function callTool(name, args = {}) {
+  const res = await Bridge.request("tools/call", { name, arguments: args });
+  const text = (res && res.content || []).filter(c => c.type === "text").map(c => c.text).join("\n");
+  if (!res || res.isError) {
+    throw new Error(text.replace(/^[a-z_]+: /, "") || "Something went wrong.");
+  }
+  if (res.structuredContent) return res.structuredContent.result !== undefined && Object.keys(res.structuredContent).length === 1
+    ? res.structuredContent.result : res.structuredContent;
+  try { return JSON.parse(text); } catch { return text; }
+}
+
+/* ============================================================================
+   2. Small helpers: escaping (all user text goes through esc), money, dates.
+   ========================================================================== */
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, ch =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const TZ = "Europe/Amsterdam";
+const eur = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR" });
+const cents = (s) => Math.round(parseFloat(s || "0") * 100);          // exact enough for display grouping
+const money = (s, sign = "") => (sign ? sign + " " : "") + eur.format(Math.abs(parseFloat(s || "0")));
+const signedMoney = (s) => parseFloat(s) < 0 ? money(s, "−") : money(s);
+const todayISO = () => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
+const dt = (iso) => new Date(iso + "T12:00:00");
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const dayTitle = (d) => dt(d).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const shortDay = (d) => dt(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const monthName = (d, opts = { month: "long" }) => dt(d).toLocaleDateString("en-GB", opts);
+const timeOf = (ts) => new Date(ts).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+const localDateOf = (ts) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(ts));
+const PALETTE = ["#58b368", "#e0794f", "#4f9de0", "#b07ce8", "#e0b02e", "#e05a8a", "#3fb6a8", "#8a8fe6",
+                 "#c9784a", "#7fae3c", "#d06bc4", "#5fb8d9"];
+const colorMap = new Map();     // top category / account name → colour, so each one keeps its colour
+function buildColors(d) {
+  colorMap.clear();
+  const tops = d.categories.filter(c => !c.parent).map(c => c.name);
+  [...tops, ...d.accounts.map(a => a.name)].forEach((n, i) => colorMap.set(n, PALETTE[i % PALETTE.length]));
+  for (const c of d.categories) if (c.parent) colorMap.set(c.name, colorMap.get(c.parent));
+}
+function colorFor(name) {
+  if (colorMap.has(name)) return colorMap.get(name);
+  let h = 0;
+  for (const ch of String(name || "?")) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+const initial = (name) => esc((String(name || "?").trim()[0] || "?").toUpperCase());
+const TYPE_LABEL = { expense: "Expense", income: "Income", refund: "Refund", transfer: "Transfer",
+                     opening: "Opening balance", revaluation: "Revaluation" };
+const ICON = {
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  x: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
+  wallet: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M16 12.5h2"/><path d="M5 6l9-3 2 3"/></svg>',
+  spark: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></svg>',
+};
+
+/* ============================================================================
+   3. State. One object; every change goes through render().
+   ========================================================================== */
+const S = {
+  host: {},                 // host context (theme, display modes…)
+  view: "transactions",     // transactions | report | accounts
+  preset: "month",          // month | prev | year | all | custom
+  from: null, to: null, account: "",
+  data: null, loading: false, error: null,
+  report: "expense",        // expense | income
+  openGroups: new Set(), selectedBar: null,
+  screen: null,             // null (main) | {kind: "tx-form"|"tx-detail"|"acct-form"|"confirm", ...}
+  toast: null,
+};
+
+function presetRange(preset, today = (S.data && S.data.today) || todayISO()) {
+  const t = dt(today);
+  if (preset === "month") return [iso(new Date(t.getFullYear(), t.getMonth(), 1)), today];
+  if (preset === "prev") {
+    const a = new Date(t.getFullYear(), t.getMonth() - 1, 1), b = new Date(t.getFullYear(), t.getMonth(), 0);
+    return [iso(a), iso(b)];
+  }
+  if (preset === "year") return [`${t.getFullYear()}-01-01`, today];
+  if (preset === "all") return ["2000-01-01", today];
+  return [S.from || today, S.to || today];
+}
+
+async function load() {
+  S.loading = true; S.error = null; render();
+  try {
+    const args = { date_from: S.from, date_to: S.to };
+    if (S.account) args.account = S.account;
+    S.data = await callTool("app_dashboard", args);
+    buildColors(S.data);
+    if (S.account && !S.data.accounts.some(a => a.name === S.account)) S.account = "";
+    S.selectedBar = null;
+  } catch (e) {
+    S.error = e.message;
+  } finally {
+    S.loading = false; render();
+  }
+}
+
+function setPreset(p) {
+  S.preset = p;
+  if (p !== "custom") [S.from, S.to] = presetRange(p);
+  load();
+}
+
+function showToast(text, undo) {
+  S.toast = { text, undo };
+  render();
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => { S.toast = null; render(); }, 6000);
+}
+
+/* ============================================================================
+   4. Rendering. Plain template strings; every value from data goes through esc().
+   ========================================================================== */
+const $app = document.getElementById("app");
+
+function render() {
+  if (S.screen) { $app.innerHTML = renderScreen(); bindScreen(); }
+  else { $app.innerHTML = renderMain(); bindMain(); }
+  if (S.toast) {
+    $app.insertAdjacentHTML("beforeend", `<div class="toast"><span>${esc(S.toast.text)}</span>${S.toast.undo ? '<button data-act="undo">Undo</button>' : ""}</div>`);
+    const u = $app.querySelector('[data-act="undo"]');
+    if (u) u.onclick = S.toast.undo;
+  }
+  reportSize();
+}
+
+function renderMain() {
+  const d = S.data;
+  const accounts = d ? d.accounts : [];
+  const canFull = (S.host.availableDisplayModes || []).includes("fullscreen") && S.host.displayMode !== "fullscreen";
+  const labels = { month: monthName((S.data && S.data.today) || todayISO()),
+                   prev: monthName(presetRange("prev")[0]), year: String(dt((d && d.today) || todayISO()).getFullYear()),
+                   all: "All time", custom: "Custom" };
+  return `
+  <div class="top">
+    <div class="acct-pick"><span class="wallet">${ICON.wallet}</span>
+      <select id="acct" aria-label="Account">
+        <option value="">All accounts</option>
+        ${accounts.map(a => `<option value="${esc(a.name)}" ${a.name === S.account ? "selected" : ""}>${esc(a.name)}</option>`).join("")}
+      </select></div>
+    ${canFull ? `<button class="icon-btn" id="full" title="Full screen" aria-label="Full screen">${ICON.expand}</button>` : ""}
+    <button class="icon-btn solid" id="add" title="Add" aria-label="Add">${ICON.plus}</button>
+  </div>
+  <div class="tabs" role="tablist">
+    ${["transactions", "report", "accounts"].map(v =>
+      `<button data-view="${v}" class="${S.view === v ? "on" : ""}">${v[0].toUpperCase() + v.slice(1)}</button>`).join("")}
+  </div>
+  ${S.view !== "accounts" ? `<div class="periods">
+    ${["month", "prev", "year", "all", "custom"].map(p =>
+      `<button data-preset="${p}" class="${S.preset === p ? "on" : ""}">${esc(labels[p])}</button>`).join("")}
+  </div>
+  ${S.preset === "custom" ? `<div class="custom">
+    <input type="date" id="from" value="${esc(S.from)}" max="${esc(todayISO())}"> – <input type="date" id="to" value="${esc(S.to)}" max="${esc(todayISO())}">
+  </div>` : ""}` : ""}
+  <div class="loading">${S.loading ? "<i></i>" : ""}</div>
+  ${S.error ? `<div class="msg err">${esc(S.error)} <button class="link" id="retry">Try again</button></div>` : ""}
+  ${!d ? (S.error ? "" : '<div class="empty">Loading…</div>')
+       : S.view === "transactions" ? renderTransactions(d) : S.view === "report" ? renderReport(d) : renderAccounts(d)}
+  `;
+}
+
+function summaryCard(d) {
+  return `<div class="summary">
+    <div><div class="label">Income</div><div class="num pos">${money(d.income_eur)}</div></div>
+    <div><div class="label">Expenses</div><div class="num">${money(d.spending_eur)}</div></div>
+    <div><div class="label">Period balance</div><div class="num">${signedMoney(d.net_eur)}</div></div>
+    <div><div class="label">${d.account ? "Balance now" : "Total balance now"}</div><div class="num">${d.balance_eur == null ? "—" : signedMoney(d.balance_eur)}</div></div>
+  </div>`;
+}
+
+function txView(t) {
+  /* How a transaction looks in the list: title, subtitle, signed amount, colour. */
+  const sub = [t.merchant, t.note].filter(Boolean).join(" · ");
+  let title = t.category || TYPE_LABEL[t.type], sign = "", cls = "", color = colorFor(t.category);
+  if (t.type === "expense") sign = "−";
+  else if (t.type === "income" || t.type === "refund") { sign = "+"; cls = "pos"; }
+  else if (t.type === "transfer") {
+    title = `${t.account} → ${t.to_account}`; color = "#7d7d86";
+    if (S.account) { sign = t.account === S.account ? "−" : "+"; cls = sign === "+" ? "pos" : ""; }
+    else cls = "neutral";
+  } else if (t.type === "opening") { title = "Opening balance"; color = "#7d7d86"; cls = "neutral"; }
+  else if (t.type === "revaluation") { title = "Revaluation"; color = "#7d7d86"; sign = parseFloat(t.amount_eur) < 0 ? "−" : "+"; }
+  const units = t.units && t.unit ? ` <span style="color:var(--muted);font-weight:500">${esc(t.units)} ${esc(t.unit)}</span>` : "";
+  return { title, sub, amount: money(t.amount_eur, sign) + units, cls, color };
+}
+
+function renderTransactions(d) {
+  if (!d.transactions.length) {
+    return summaryCard(d) + `<div class="empty"><b>No records in this period</b>Tap + to add one, or just tell Claude.</div>`;
+  }
+  const dayTotals = Object.fromEntries(d.bucket === "day" ? d.by_period.map(p => [p.day, p]) : []);
+  const groups = [];
+  for (const t of d.transactions) {
+    const day = localDateOf(t.occurred_at);
+    if (!groups.length || groups[groups.length - 1].day !== day) groups.push({ day, list: [] });
+    groups[groups.length - 1].list.push(t);
+  }
+  return summaryCard(d) + groups.map(g => {
+    const tot = dayTotals[g.day];
+    return `<div class="day"><span>${esc(dayTitle(g.day))}</span><span>${tot && parseFloat(tot.spent_eur) ? money(tot.spent_eur, "−") : ""}</span></div>
+    <div class="rows">${g.list.map(t => {
+      const v = txView(t);
+      return `<button class="row" data-tx="${t.id}">
+        <span class="dot" style="background:${v.color}">${initial(v.title)}</span>
+        <span class="mid"><div class="title">${esc(v.title)}</div>${v.sub ? `<div class="sub">${esc(v.sub)}</div>` : ""}</span>
+        <span class="amt ${v.cls}">${v.amount}</span></button>`;
+    }).join("")}</div>`;
+  }).join("") + (d.truncated ? `<div class="note-line">Showing the latest ${d.transactions.length} records. Pick a shorter period to see older ones.</div>` : "");
+}
+
+function barsSvg(d) {
+  const key = S.report === "expense" ? "spent_eur" : "income_eur";
+  const pts = d.by_period;
+  const W = Math.max(280, ($app.clientWidth || 390) - 52), H = 170, padL = 46, padB = 20, padT = 8;
+  // Fill missing days with zero so the bars line up with the calendar.
+  let series = pts.map(p => ({ day: p.day, v: parseFloat(p[key]) }));
+  if (d.bucket === "day") {
+    const map = Object.fromEntries(series.map(p => [p.day, p.v]));
+    series = [];
+    for (let x = dt(d.date_from); x <= dt(d.date_to); x.setDate(x.getDate() + 1)) series.push({ day: iso(x), v: map[iso(x)] || 0 });
+  }
+  if (!series.length) return "";
+  const max = Math.max(...series.map(p => p.v), 1);
+  const step = Math.pow(10, Math.floor(Math.log10(max)));
+  const top = Math.ceil(max / step) * step;
+  const n = series.length, gap = n > 40 ? 1 : 3, bw = Math.max(2, (W - padL) / n - gap);
+  const y = (v) => H - padB - (v / top) * (H - padB - padT);
+  const lines = [0.5, 1].map(f => `<line class="grid" x1="${padL}" x2="${W}" y1="${y(top * f)}" y2="${y(top * f)}"/>
+     <text x="${padL - 6}" y="${y(top * f) + 3}" text-anchor="end">${esc(eur.format(top * f).replace(/,00$/, ""))}</text>`).join("");
+  const every = Math.ceil(n / 8);
+  const bars = series.map((p, i) => {
+    const x = padL + i * ((W - padL) / n) + gap / 2, h = Math.max(p.v > 0 ? 2 : 0, H - padB - y(p.v));
+    const label = d.bucket === "month" ? monthName(p.day, { month: "short" }) : String(dt(p.day).getDate());
+    return `<rect class="bar ${S.selectedBar === p.day ? "on" : ""}" x="${x}" y="${H - padB - h}" width="${bw}" height="${h}" rx="${Math.min(3, bw / 2)}"/>
+      <rect class="hit" data-bar="${p.day}" x="${x - gap / 2}" y="0" width="${bw + gap}" height="${H}"/>
+      ${i % every === 0 ? `<text x="${x + bw / 2}" y="${H - 5}" text-anchor="middle">${esc(label)}</text>` : ""}`;
+  }).join("");
+  return `<svg class="bars" viewBox="0 0 ${W} ${H}">${lines}${bars}</svg>`;
+}
+
+function groupsOf(list) {
+  /* Parent categories with their children, totals in cents (exact), biggest first. */
+  const groups = new Map();
+  for (const c of list) {
+    const top = c.parent || c.category;
+    if (!groups.has(top)) groups.set(top, { name: top, cents: 0, kids: [] });
+    const g = groups.get(top);
+    g.cents += cents(c.amount_eur);
+    if (c.parent) g.kids.push(c);
+  }
+  return [...groups.values()].sort((a, b) => b.cents - a.cents);
+}
+
+function donutSvg(groups, totalCents) {
+  if (totalCents <= 0) return "";
+  const top = groups.slice(0, 6), rest = groups.slice(6).reduce((s, g) => s + g.cents, 0);
+  const parts = top.map(g => ({ name: g.name, cents: g.cents, color: colorFor(g.name) }));
+  if (rest > 0) parts.push({ name: "Other", cents: rest, color: "#6f6f78" });
+  const r = 15.9155, C = 100;   // circumference 100 → dash lengths are percentages
+  let offset = 25;
+  const arcs = parts.filter(p => p.cents > 0).map(p => {
+    const len = (p.cents / totalCents) * C;
+    const s = `<circle r="${r}" cx="21" cy="21" fill="none" stroke="${p.color}" stroke-width="6"
+       stroke-dasharray="${Math.max(len - 0.6, 0.1)} ${C - Math.max(len - 0.6, 0.1)}" stroke-dashoffset="${offset}"/>`;
+    offset -= len; return s;
+  }).join("");
+  const legend = parts.map(p => `<div><i style="background:${p.color}"></i><span>${esc(p.name)}</span><em>${Math.round(p.cents / totalCents * 100)}%</em></div>`).join("");
+  return `<div class="donut-wrap"><svg viewBox="0 0 42 42">${arcs}</svg><div class="legend">${legend}</div></div>`;
+}
+
+function renderReport(d) {
+  const list = S.report === "expense" ? d.spending_by_category : d.income_by_category;
+  const total = S.report === "expense" ? d.spending_eur : d.income_eur;
+  const groups = groupsOf(list), totalCents = Math.max(cents(total), 1);
+  const sel = S.selectedBar && d.by_period.find(p => p.day === S.selectedBar);
+  const selLabel = sel ? (d.bucket === "month" ? monthName(sel.day, { month: "long", year: "numeric" }) : shortDay(sel.day)) : null;
+  const selVal = sel ? (S.report === "expense" ? sel.spent_eur : sel.income_eur) : null;
+  return `
+  <div class="tabs" style="margin-top:12px">
+    <button data-report="expense" class="${S.report === "expense" ? "on" : ""}">Expenses</button>
+    <button data-report="income" class="${S.report === "income" ? "on" : ""}">Income</button>
+  </div>
+  <div class="chart-card">
+    <div class="chart-head"><span class="label">${sel ? esc(selLabel) : (d.bucket === "month" ? "By month" : "By day")}</span>
+      <span class="val">${sel ? money(selVal) : money(total)}</span></div>
+    ${barsSvg(d) || '<div class="empty">No data</div>'}
+  </div>
+  ${groups.length ? `<div class="chart-card">${donutSvg(groups, totalCents)}</div>` : ""}
+  <div class="rows" style="margin-top:12px">
+    <div class="sumrow"><span><span class="sigma">Σ</span>All ${S.report === "expense" ? "expenses" : "income"}</span><span>${money(total)}</span></div>
+    ${groups.map(g => {
+      const pct = Math.round(g.cents / totalCents * 100), open = S.openGroups.has(g.name), color = colorFor(g.name);
+      return `<div class="cat" ${g.kids.length ? `data-group="${esc(g.name)}" style="cursor:pointer"` : ""}>
+        <div class="line1"><span class="dot" style="background:${color}">${initial(g.name)}</span>
+          <span class="name">${esc(g.name)} ${g.kids.length ? `<span class="chev ${open ? "open" : ""}">▶</span>` : ""}</span>
+          <span class="pct">${pct}%</span><span class="val">${eur.format(g.cents / 100)}</span></div>
+        <div class="track"><i style="width:${Math.max(0, Math.min(100, pct))}%;background:${color}"></i></div>
+        ${open ? `<div class="kids">${g.kids.map(k => `<div><span>${esc(k.category)} · ${k.count}×</span><b>${money(k.amount_eur)}</b></div>`).join("")}</div>` : ""}
+      </div>`;
+    }).join("")}
+  </div>
+  ${!groups.length ? `<div class="empty">Nothing here for this period.</div>` : ""}
+  <button class="ask" id="ask">${ICON.spark} Ask Claude about this period</button>`;
+}
+
+function renderAccounts(d) {
+  const eurTotal = d.accounts.filter(a => a.unit === "EUR").reduce((s, a) => s + cents(a.balance_eur), 0);
+  return `
+  <div class="summary" style="grid-template-columns:1fr">
+    <div style="border:0;text-align:left"><div class="label">Total in euro accounts</div><div class="num">${signedMoney(String(eurTotal / 100))}</div></div>
+  </div>
+  ${d.accounts.length ? `<div class="rows" style="margin-top:12px">${d.accounts.map(a => {
+    const bal = a.unit === "EUR" ? signedMoney(a.balance_eur) : `${esc(a.balance_units)} ${esc(a.unit)}`;
+    const badges = [a.is_default_expense ? "spending" : "", a.is_default_income ? "income" : ""].filter(Boolean)
+      .map(b => `<span class="badge">${b}</span>`).join("");
+    return `<button class="row acc" data-account="${esc(a.name)}">
+      <span class="dot" style="background:${colorFor(a.name)}">${initial(a.name)}</span>
+      <span class="mid"><div class="title">${esc(a.name)} ${badges}</div>${a.description ? `<div class="sub">${esc(a.description)}</div>` : ""}
+        ${a.unit !== "EUR" ? `<div class="sub">${money(a.net_invested_eur)} put in</div>` : ""}</span>
+      <span class="amt">${bal}</span></button>`;
+  }).join("")}</div>` : `<div class="empty"><b>No accounts yet</b>Add your first account to start.</div>`}
+  <div class="btns"><button class="btn ghost" id="new-acct">${ICON.plus.replace("<svg", '<svg width="18" height="18"')} New account</button></div>
+  <div class="note-line">Tap an account to see its records.</div>`;
+}
+
+/* ----- screens: forms, detail, confirm ----- */
+function renderScreen() {
+  const s = S.screen;
+  if (s.kind === "tx-form") return renderTxForm(s);
+  if (s.kind === "tx-detail") return renderTxDetail(s);
+  if (s.kind === "acct-form") return renderAcctForm(s);
+  if (s.kind === "confirm") return renderConfirm(s);
+  return "";
+}
+
+function formTop(title) {
+  return `<div class="form-top"><button class="x" data-act="close" aria-label="Close">${ICON.x}</button><h2>${esc(title)}</h2><span style="width:36px"></span></div>`;
+}
+
+function messages(s) {
+  return (s.error ? `<div class="msg err">${esc(s.error)}</div>` : "") +
+    (s.questions && s.questions.length ? `<div class="msg warn"><b>Needs a bit more:</b><ul>${s.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ul></div>` : "");
+}
+
+function categoryOptions(selected, type) {
+  const cats = (S.data && S.data.categories) || [];
+  const parents = new Set(cats.filter(c => c.parent).map(c => c.parent));
+  const tops = cats.filter(c => !c.parent);
+  const opt = (c, label) => `<option value="${esc(c.name)}" ${c.name === selected ? "selected" : ""}>${esc(label || c.name)}</option>`;
+  const optional = type === "income" || type === "transfer";
+  return `<option value="" ${!selected ? "selected" : ""}>${optional ? "No category" : "Choose…"}</option>` +
+    tops.filter(c => !parents.has(c.name)).map(c => opt(c)).join("") +
+    tops.filter(c => parents.has(c.name)).map(p => `<optgroup label="${esc(p.name)}">${opt(p, p.name + " (general)")}${
+      cats.filter(c => c.parent === p.name).map(c => opt(c)).join("")}</optgroup>`).join("");
+}
+
+function accountOptions(selected, eurOnly) {
+  const accs = ((S.data && S.data.accounts) || []).filter(a => !eurOnly || a.unit === "EUR");
+  return accs.map(a => `<option value="${esc(a.name)}" ${a.name === selected ? "selected" : ""}>${esc(a.name)}${a.unit !== "EUR" ? " (" + esc(a.unit) + ")" : ""}</option>`).join("");
+}
+
+function defaultAccount(type) {
+  const accs = (S.data && S.data.accounts) || [];
+  if (S.account) return S.account;
+  const flag = type === "income" ? "is_default_income" : "is_default_expense";
+  return (accs.find(a => a[flag]) || accs[0] || {}).name || "";
+}
+
+function renderTxForm(s) {
+  const f = s.values, editing = !!s.original;
+  const type = f.type;
+  const types = editing ? [type] : ["expense", "income", "transfer", "refund"];
+  const coinTransfer = type === "transfer" && [f.account, f.to_account].some(n => ((S.data.accounts.find(a => a.name === n) || {}).unit || "EUR") !== "EUR");
+  const fixedOnly = type === "opening";
+  return formTop(editing ? `Edit #${s.original.id}` : "New record") + `
+  ${types.length > 1 ? `<div class="tabs" style="margin-top:4px">${types.map(t =>
+    `<button data-type="${t}" class="${t === type ? "on" : ""}">${TYPE_LABEL[t]}</button>`).join("")}</div>`
+    : `<div class="note-line" style="padding-top:2px">${esc(TYPE_LABEL[type])}</div>`}
+  ${messages(s)}
+  <div class="amount-in"><span>${type === "expense" ? "−" : type === "transfer" ? "⇄" : "+"} €</span>
+    <input id="f-amount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(f.amount)}" ${s.autofocus ? "autofocus" : ""}></div>
+  <div class="fields">
+    ${!fixedOnly ? `<div class="field"><label for="f-category">Category</label><select id="f-category">${categoryOptions(f.category, type)}</select></div>` : ""}
+    ${!fixedOnly ? `<div class="field"><label for="f-account">${type === "transfer" ? "From" : "Account"}</label><select id="f-account">${accountOptions(f.account, type !== "transfer")}</select></div>` : ""}
+    ${type === "transfer" ? `<div class="field"><label for="f-to">To</label><select id="f-to">${accountOptions(f.to_account, false)}</select></div>` : ""}
+    ${coinTransfer ? `<div class="field"><label for="f-units">Coins</label><input id="f-units" inputmode="decimal" placeholder="e.g. 0.05" value="${esc(f.units)}"></div>` : ""}
+    <div class="field"><label for="f-date">Date</label><input id="f-date" type="date" max="${esc(todayISO())}" value="${esc(f.date)}"></div>
+    <div class="field"><label for="f-time">Time</label><input id="f-time" type="time" value="${esc(f.time)}" placeholder="optional"></div>
+    ${!fixedOnly ? `<div class="field"><label for="f-merchant">Place</label><input id="f-merchant" placeholder="shop or person" value="${esc(f.merchant)}"></div>` : ""}
+    ${!fixedOnly ? `<div class="field"><label for="f-tags">Tags</label><input id="f-tags" placeholder="impulse, work" value="${esc(f.tags)}"></div>` : ""}
+    <div class="field stack"><label for="f-note">Note</label><textarea id="f-note" rows="2" placeholder="anything you want to remember">${esc(f.note)}</textarea></div>
+  </div>
+  <div class="btns"><button class="btn primary" id="f-submit" ${s.busy ? "disabled" : ""}>${s.busy ? "Checking…" : editing ? "Review changes" : "Check and save"}</button></div>`;
+}
+
+function renderTxDetail(s) {
+  const t = s.tx, v = txView(t);
+  const voidMode = s.voiding;
+  return formTop(TYPE_LABEL[t.type]) + `
+  ${messages(s)}
+  <div class="detail-amt"><div class="big amt ${v.cls}">${v.amount}</div><div class="kind">${esc(v.title)}</div></div>
+  <div class="kv">
+    ${t.category ? `<div><span>Category</span><span>${esc(t.category)}</span></div>` : ""}
+    <div><span>Account</span><span>${esc(t.account)}${t.to_account ? " → " + esc(t.to_account) : ""}</span></div>
+    <div><span>Date</span><span>${esc(dayTitle(localDateOf(t.occurred_at)))}, ${esc(timeOf(t.occurred_at))}</span></div>
+    ${t.merchant ? `<div><span>Place</span><span>${esc(t.merchant)}</span></div>` : ""}
+    ${t.note ? `<div><span>Note</span><span>${esc(t.note)}</span></div>` : ""}
+    ${t.tags && t.tags.length ? `<div><span>Tags</span><span>${t.tags.map(x => "#" + esc(x)).join(" ")}</span></div>` : ""}
+    ${t.units ? `<div><span>Amount in ${esc(t.unit)}</span><span>${esc(t.units)}</span></div>` : ""}
+    <div><span>Record</span><span>#${t.id}</span></div>
+  </div>
+  ${t.items && t.items.length ? `<div class="items">${t.items.map(i => `<div><span>${esc(i.name_clean || i.name_raw)}${
+      parseFloat(i.quantity) !== 1 ? ` <span style="color:var(--muted)">× ${esc(i.quantity)}${i.quantity_unit ? " " + esc(i.quantity_unit) : ""}</span>` : ""}</span><span>${money(i.price_eur)}</span></div>`).join("")}</div>` : ""}
+  ${voidMode ? `<div class="fields" style="margin-top:8px"><div class="field stack"><label for="void-reason">Why cancel it? (kept in the history)</label>
+      <textarea id="void-reason" rows="2" placeholder="e.g. entered twice">${esc(s.reason || "")}</textarea></div></div>
+    <div class="btns two"><button class="btn ghost" data-act="void-back">Keep it</button><button class="btn danger" id="void-go" ${s.busy ? "disabled" : ""}>${s.busy ? "Cancelling…" : "Cancel record"}</button></div>`
+  : `<div class="btns two">
+      ${t.type !== "revaluation" ? `<button class="btn ghost" id="edit">Edit</button>` : ""}
+      <button class="btn danger" id="void" ${t.type === "revaluation" ? 'style="grid-column:1/-1"' : ""}>Cancel record</button></div>
+     <div class="note-line" style="padding-top:0">Nothing is deleted: a cancelled record is kept and can be restored.</div>`}`;
+}
+
+function renderAcctForm(s) {
+  const f = s.values, editing = !!s.original, coin = f.unit && f.unit.toUpperCase() !== "EUR";
+  return formTop(editing ? "Edit account" : "New account") + `
+  ${messages(s)}
+  <div class="fields" style="margin-top:6px">
+    <div class="field"><label for="a-name">Name</label><input id="a-name" placeholder="e.g. Daily card" value="${esc(f.name)}"></div>
+    <div class="field stack"><label for="a-desc">What is it for?</label><textarea id="a-desc" rows="2" placeholder="one line, e.g. daily spending; salary arrives here">${esc(f.description)}</textarea></div>
+    ${!editing ? `<div class="field"><label for="a-unit">Unit</label><input id="a-unit" placeholder="EUR" value="${esc(f.unit)}" style="text-transform:uppercase"></div>
+    ${coin ? `<div class="field"><label for="a-units">Coins now</label><input id="a-units" inputmode="decimal" placeholder="e.g. 0.25" value="${esc(f.opening_units)}"></div>` : ""}
+    <div class="field"><label for="a-open">${coin ? "Euros paid" : "Balance now"}</label><input id="a-open" inputmode="decimal" placeholder="0,00" value="${esc(f.opening)}"></div>
+    <div class="field"><label for="a-date">As of</label><input id="a-date" type="date" max="${esc(todayISO())}" value="${esc(f.date)}"></div>` : ""}
+    ${!coin ? `<div class="field"><label for="a-default">Default for</label><select id="a-default">
+      ${[["none", "Nothing"], ["expense", "Daily expenses"], ["income", "Income"], ["both", "Expenses and income"]].map(([v, l]) =>
+        `<option value="${v}" ${f.default_for === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>` : ""}
+  </div>
+  <div class="btns">
+    <button class="btn primary" id="a-submit">${editing ? "Review changes" : "Review"}</button>
+    ${editing ? `<button class="btn ghost" id="a-records">Show its records</button>` : ""}
+  </div>`;
+}
+
+function renderConfirm(s) {
+  return formTop(s.title) + `
+  ${s.error ? `<div class="msg err">${esc(s.error)}</div>` : ""}
+  <div class="confirm-list">${s.lines.map(l => `<div>${l.label ? `<small>${esc(l.label)}</small>` : ""}${esc(l.text)}</div>`).join("")}</div>
+  ${s.warnings && s.warnings.length ? `<div class="msg warn"><b>Please check:</b><ul>${s.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
+  <div class="btns two"><button class="btn ghost" data-act="back">Back</button>
+    <button class="btn primary" id="confirm-go" ${s.busy ? "disabled" : ""}>${s.busy ? "Saving…" : esc(s.action)}</button></div>
+  <div class="note-line" style="padding-top:0">${esc(s.footnote || "")}</div>`;
+}
+
+/* ============================================================================
+   5. Events
+   ========================================================================== */
+const q = (sel) => $app.querySelector(sel);
+const qa = (sel) => [...$app.querySelectorAll(sel)];
+
+function bindMain() {
+  const acct = q("#acct");
+  if (acct) acct.onchange = () => { S.account = acct.value; load(); };
+  qa("[data-view]").forEach(b => b.onclick = () => { S.view = b.dataset.view; render(); });
+  qa("[data-preset]").forEach(b => b.onclick = () => setPreset(b.dataset.preset));
+  qa("[data-report]").forEach(b => b.onclick = () => { S.report = b.dataset.report; S.selectedBar = null; render(); });
+  qa("[data-bar]").forEach(b => b.onclick = () => { S.selectedBar = S.selectedBar === b.dataset.bar ? null : b.dataset.bar; render(); });
+  qa("[data-group]").forEach(b => b.onclick = () => {
+    const g = b.dataset.group; S.openGroups.has(g) ? S.openGroups.delete(g) : S.openGroups.add(g); render();
+  });
+  qa("[data-tx]").forEach(b => b.onclick = () => {
+    const tx = S.data.transactions.find(t => String(t.id) === b.dataset.tx);
+    if (tx) { S.screen = { kind: "tx-detail", tx }; render(); }
+  });
+  qa("[data-account]").forEach(b => b.onclick = () => openAccountForm(S.data.accounts.find(a => a.name === b.dataset.account)));
+  const from = q("#from"), to = q("#to");
+  if (from && to) [from, to].forEach(inp => inp.onchange = () => {
+    if (from.value && to.value) { S.from = from.value; S.to = to.value; load(); }
+  });
+  const add = q("#add");
+  if (add) add.onclick = () => (S.view === "accounts" ? openAccountForm() : openTxForm());
+  const na = q("#new-acct");
+  if (na) na.onclick = () => openAccountForm();
+  const full = q("#full");
+  if (full) full.onclick = async () => {
+    try { const r = await Bridge.request("ui/request-display-mode", { mode: "fullscreen" }); S.host.displayMode = r.mode; render(); } catch {}
+  };
+  const retry = q("#retry");
+  if (retry) retry.onclick = load;
+  const ask = q("#ask");
+  if (ask) ask.onclick = askClaude;
+}
+
+function bindScreen() {
+  qa('[data-act="close"]').forEach(b => b.onclick = () => { S.screen = null; render(); });
+  const s = S.screen;
+  if (s.kind === "tx-form") bindTxForm(s);
+  if (s.kind === "tx-detail") bindTxDetail(s);
+  if (s.kind === "acct-form") bindAcctForm(s);
+  if (s.kind === "confirm") {
+    q('[data-act="back"]').onclick = () => { S.screen = s.back; render(); };
+    q("#confirm-go").onclick = async () => {
+      s.busy = true; s.error = null; render();
+      try { await s.run(); }
+      catch (e) { s.busy = false; s.error = e.message; render(); }
+    };
+  }
+  const first = q("[autofocus]");
+  if (first && !("ontouchstart" in window)) first.focus();
+}
+
+/* ----- transactions: add / edit / cancel ----- */
+function openTxForm(tx) {
+  if (!S.data || !S.data.accounts.length) { S.view = "accounts"; showToast("Add an account first."); return; }
+  const today = todayISO();
+  const values = tx ? {
+    type: tx.type, amount: String(tx.amount_eur).replace(".", ","), category: tx.category || "", account: tx.account,
+    to_account: tx.to_account || "", date: localDateOf(tx.occurred_at), time: timeOf(tx.occurred_at),
+    merchant: tx.merchant || "", note: tx.note || "", tags: (tx.tags || []).join(", "), units: tx.units || "",
+  } : { type: "expense", amount: "", category: "", account: defaultAccount("expense"), to_account: "", date: today,
+        time: "", merchant: "", note: "", tags: "", units: "" };
+  if (!tx) {
+    const others = S.data.accounts.filter(a => a.name !== values.account);
+    values.to_account = (others[0] || {}).name || "";
+  }
+  S.screen = { kind: "tx-form", values, original: tx || null, autofocus: !tx };
+  render();
+}
+
+function readTxForm(s) {
+  const v = s.values, val = (id) => { const el = q(id); return el ? el.value : undefined; };
+  for (const [key, id] of [["amount", "#f-amount"], ["category", "#f-category"], ["account", "#f-account"], ["to_account", "#f-to"],
+                           ["date", "#f-date"], ["time", "#f-time"], ["merchant", "#f-merchant"], ["note", "#f-note"],
+                           ["tags", "#f-tags"], ["units", "#f-units"]]) {
+    const x = val(id);
+    if (x !== undefined) v[key] = x;
+  }
+  return v;
+}
+
+function cleanAmount(text) {
+  /* "1.234,50" or "1234.5" or "12,30" → "1234.50"; null if it isn't a money amount. */
+  let t = String(text || "").trim().replace(/\s|€/g, "");
+  if (t.includes(",") && t.includes(".")) t = t.lastIndexOf(",") > t.lastIndexOf(".") ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
+  else t = t.replace(",", ".");
+  return /^\d+(\.\d{1,2})?$/.test(t) ? t : null;
+}
+const cleanTags = (s) => String(s || "").split(/[,#]/).map(x => x.trim().toLowerCase()).filter(Boolean);
+
+function bindTxForm(s) {
+  qa("[data-type]").forEach(b => b.onclick = () => {
+    readTxForm(s);
+    const prev = s.values.type; s.values.type = b.dataset.type;
+    if (prev !== s.values.type && !S.account) s.values.account = defaultAccount(s.values.type);
+    s.questions = null; s.error = null; render();
+  });
+  ["#f-account", "#f-to"].forEach(id => { const el = q(id); if (el) el.onchange = () => { readTxForm(s); render(); }; });
+  q("#f-submit").onclick = () => (s.original ? reviewEdit(s) : previewNew(s));
+}
+
+async function previewNew(s) {
+  const v = readTxForm(s);
+  s.error = null; s.questions = null;
+  const amount = cleanAmount(v.amount);
+  if (!amount || amount === "0" || parseFloat(amount) <= 0) { s.error = "Enter an amount, like 12,50."; render(); return; }
+  if (!v.category && (v.type === "expense" || v.type === "refund")) { s.error = "Choose a category."; render(); return; }
+  if (v.type === "transfer" && v.account === v.to_account) { s.error = "Pick two different accounts."; render(); return; }
+  const item = { type: v.type, amount_eur: amount, account: v.account || undefined, date: v.date || undefined };
+  if (v.time) item.time = v.time;
+  if (v.category) item.category = v.category;
+  if (v.type === "transfer") item.to_account = v.to_account;
+  if (v.merchant.trim()) item.merchant = v.merchant.trim();
+  if (v.note.trim()) item.note = v.note.trim();
+  const tags = cleanTags(v.tags);
+  if (tags.length) item.tags = tags;
+  if (v.units && cleanAmount(v.units) === null && !/^\d+(\.\d+)?$/.test(v.units.replace(",", "."))) { s.error = "Coins must be a number."; render(); return; }
+  if (v.units) item.units = v.units.replace(",", ".");
+  s.busy = true; render();
+  try {
+    const p = await callTool("preview_transactions", { transactions: [item] });
+    s.busy = false;
+    if (p.status === "needs_info") { s.questions = p.questions; render(); return; }
+    S.screen = {
+      kind: "confirm", title: "Save this?", back: s, action: "Save",
+      lines: p.transactions.map(t => ({ text: t.summary })), warnings: p.warnings,
+      footnote: "Checked by the server. Nothing is saved until you tap Save.",
+      run: async () => {
+        const r = await callTool("save_draft", { draft_id: p.draft_id });
+        S.screen = null;
+        showToast(r.status === "already_saved" ? "Already saved" : "Saved");
+        await load();
+      },
+    };
+    render();
+  } catch (e) { s.busy = false; s.error = e.message; render(); }
+}
+
+function reviewEdit(s) {
+  const v = readTxForm(s), o = s.original, args = { transaction_id: o.id }, lines = [];
+  const add = (key, label, oldText, newText, value) => { args[key] = value; lines.push({ label, text: `${oldText || "—"}  →  ${newText || "—"}` }); };
+  const amount = cleanAmount(v.amount);
+  if (!amount) { s.error = "Enter an amount, like 12,50."; render(); return; }
+  if (parseFloat(amount) !== parseFloat(o.amount_eur)) add("amount_eur", "Amount", money(o.amount_eur), money(amount), amount);
+  if (o.type !== "opening") {
+    if ((v.category || "") !== (o.category || "") && v.category) add("category", "Category", o.category, v.category, v.category);
+    if (v.account && v.account !== o.account) add("account", o.type === "transfer" ? "From" : "Account", o.account, v.account, v.account);
+    if (o.type === "transfer" && v.to_account && v.to_account !== o.to_account) add("to_account", "To", o.to_account, v.to_account, v.to_account);
+    if (v.merchant.trim() !== (o.merchant || "")) add("merchant", "Place", o.merchant, v.merchant.trim(), v.merchant.trim());
+    const tags = cleanTags(v.tags);
+    if (tags.join(",") !== (o.tags || []).join(",")) add("tags", "Tags", (o.tags || []).join(", "), tags.join(", "), tags);
+    if (v.units && o.units && parseFloat(v.units.replace(",", ".")) !== parseFloat(o.units)) add("units", "Coins", o.units, v.units, v.units.replace(",", "."));
+  }
+  const oldDate = localDateOf(o.occurred_at), oldTime = timeOf(o.occurred_at);
+  if (v.date !== oldDate || (v.time && v.time !== oldTime)) {
+    args.date = v.date; if (v.time) args.time = v.time;
+    lines.push({ label: "Date", text: `${shortDay(oldDate)} ${oldTime}  →  ${shortDay(v.date)} ${v.time || ""}` });
+  }
+  if (v.note.trim() !== (o.note || "")) add("note", "Note", o.note, v.note.trim(), v.note.trim());
+  if (!lines.length) { s.error = "Nothing changed."; render(); return; }
+  S.screen = {
+    kind: "confirm", title: `Change #${o.id}?`, back: s, action: "Save changes", lines,
+    footnote: "The old values stay in the history.",
+    run: async () => {
+      const r = await callTool("update_transaction", args);
+      S.screen = null;
+      showToast("Changed" + (r.warnings && r.warnings.length ? " — " + r.warnings[0] : ""));
+      await load();
+    },
+  };
+  render();
+}
+
+function bindTxDetail(s) {
+  const edit = q("#edit");
+  if (edit) edit.onclick = () => openTxForm(s.tx);
+  const v = q("#void");
+  if (v) v.onclick = () => { s.voiding = true; render(); };
+  const back = q('[data-act="void-back"]');
+  if (back) back.onclick = () => { s.voiding = false; s.error = null; render(); };
+  const go = q("#void-go");
+  if (go) go.onclick = async () => {
+    s.reason = q("#void-reason").value.trim();
+    if (!s.reason) { s.error = "Write a short reason (it stays in the history)."; render(); return; }
+    s.busy = true; s.error = null; render();
+    const args = { transaction_id: s.tx.id, reason: s.reason };
+    if (s.tx.type === "opening") args.confirm_opening = true;
+    try {
+      await callTool("void_transaction", args);
+      S.screen = null;
+      const id = s.tx.id;
+      showToast(`Record #${id} cancelled`, async () => {
+        S.toast = null;
+        try { await callTool("void_transaction", { transaction_id: id, undo: true }); showToast("Restored"); await load(); }
+        catch (e) { S.error = e.message; render(); }
+      });
+      await load();
+    } catch (e) { s.busy = false; s.error = e.message; render(); }
+  };
+}
+
+/* ----- accounts: add / edit ----- */
+function openAccountForm(acc) {
+  const values = acc ? {
+    name: acc.name, description: acc.description || "", unit: acc.unit,
+    default_for: acc.is_default_expense && acc.is_default_income ? "both" : acc.is_default_expense ? "expense" : acc.is_default_income ? "income" : "none",
+  } : { name: "", description: "", unit: "EUR", opening: "", opening_units: "", date: todayISO(), default_for: "none" };
+  S.screen = { kind: "acct-form", values, original: acc || null };
+  render();
+}
+
+function readAcctForm(s) {
+  const v = s.values;
+  for (const [key, id] of [["name", "#a-name"], ["description", "#a-desc"], ["unit", "#a-unit"], ["opening", "#a-open"],
+                           ["opening_units", "#a-units"], ["date", "#a-date"], ["default_for", "#a-default"]]) {
+    const el = q(id); if (el) v[key] = el.value;
+  }
+  return v;
+}
+
+function bindAcctForm(s) {
+  const unit = q("#a-unit");
+  if (unit) unit.onchange = () => { readAcctForm(s); render(); };
+  const rec = q("#a-records");
+  if (rec) rec.onclick = () => { S.account = s.original.name; S.view = "transactions"; S.screen = null; load(); };
+  q("#a-submit").onclick = () => {
+    const v = readAcctForm(s), o = s.original;
+    s.error = null;
+    if (!v.name.trim()) { s.error = "Give the account a name."; render(); return; }
+    if (o) {
+      const args = { name: o.name }, lines = [];
+      const oldDefault = o.is_default_expense && o.is_default_income ? "both" : o.is_default_expense ? "expense" : o.is_default_income ? "income" : "none";
+      if (v.name.trim() !== o.name) { args.new_name = v.name.trim(); lines.push({ label: "Name", text: `${o.name}  →  ${args.new_name}` }); }
+      if (v.description.trim() !== (o.description || "")) { args.description = v.description.trim(); lines.push({ label: "Description", text: args.description || "—" }); }
+      if (o.unit === "EUR" && v.default_for !== oldDefault) { args.default_for = v.default_for; lines.push({ label: "Default for", text: v.default_for }); }
+      if (!lines.length) { s.error = "Nothing changed."; render(); return; }
+      S.screen = { kind: "confirm", title: "Change account?", back: s, action: "Save changes", lines,
+        footnote: "All its records follow a rename automatically.",
+        run: async () => { await callTool("update_account", args); S.screen = null;
+          if (args.new_name && S.account === o.name) S.account = args.new_name; showToast("Account changed"); await load(); } };
+      render(); return;
+    }
+    const unitCode = (v.unit || "EUR").trim().toUpperCase(), coin = unitCode !== "EUR";
+    const args = { name: v.name.trim(), unit: unitCode };
+    if (v.description.trim()) args.description = v.description.trim();
+    const lines = [{ label: "Name", text: args.name }, { label: "Unit", text: unitCode }];
+    if (v.opening.trim()) {
+      const a = cleanAmount(v.opening.replace(/^-/, ""));
+      if (!a) { s.error = "The balance must be an amount, like 250,00."; render(); return; }
+      args.opening_amount_eur = v.opening.trim().startsWith("-") ? "-" + a : a;
+      lines.push({ label: coin ? "Euros paid" : "Balance", text: money(args.opening_amount_eur, args.opening_amount_eur.startsWith("-") ? "−" : "") });
+    }
+    if (coin) {
+      if (!v.opening_units.trim()) { s.error = `How many ${unitCode} do you hold now?`; render(); return; }
+      args.opening_units = v.opening_units.replace(",", ".").trim();
+      args.opening_amount_eur = args.opening_amount_eur || "0";
+      lines.push({ label: "Coins", text: `${args.opening_units} ${unitCode}` });
+    }
+    if (args.opening_amount_eur !== undefined && v.date && v.date !== todayISO()) { args.opening_date = v.date; lines.push({ label: "As of", text: dayTitle(v.date) }); }
+    if (!coin && v.default_for !== "none") { args.default_for = v.default_for; lines.push({ label: "Default for", text: v.default_for }); }
+    if (args.description) lines.push({ label: "What it's for", text: args.description });
+    S.screen = { kind: "confirm", title: "Create this account?", back: s, action: "Create", lines,
+      footnote: "You can rename or archive it later.",
+      run: async () => { const r = await callTool("add_account", args); S.screen = null;
+        showToast("Account created" + (r.warnings && r.warnings.length ? " — " + r.warnings[0] : "")); S.view = "accounts"; await load(); } };
+    render();
+  };
+}
+
+/* ----- talking to Claude from the page ----- */
+async function askClaude() {
+  const d = S.data;
+  const who = d.account ? ` on ${d.account}` : "";
+  const text = `Look at my ${S.report === "expense" ? "spending" : "income"}${who} from ${shortDay(d.date_from)} to ${shortDay(d.date_to)} ` +
+    `and tell me what stands out and what I could do better.`;
+  try {
+    try { await Bridge.request("ui/message", { role: "user", content: [{ type: "text", text }] }); }
+    catch { await Bridge.request("ui/message", { role: "user", content: { type: "text", text } }); }  // older hosts
+    showToast("Sent to Claude");
+  } catch (e) { showToast("Couldn't send: " + e.message); }
+}
+
+/* ============================================================================
+   6. Size, theme, start-up handshake
+   ========================================================================== */
+let lastHeight = 0;
+function reportSize() {
+  if (!Bridge.inHost) return;
+  const h = Math.ceil(document.documentElement.getBoundingClientRect().height);
+  if (Math.abs(h - lastHeight) < 2) return;
+  lastHeight = h;
+  Bridge.notify("ui/notifications/size-changed", { width: Math.ceil(document.documentElement.clientWidth), height: h });
+}
+new ResizeObserver(reportSize).observe(document.body);
+
+function applyHost(ctx) {
+  Object.assign(S.host, ctx || {});
+  document.documentElement.dataset.theme = S.host.theme === "light" ? "light" : "dark";
+  const vars = S.host.styles && S.host.styles.variables;
+  if (vars && vars["--font-sans"]) document.documentElement.style.setProperty("--font-sans", vars["--font-sans"]);
+  const fonts = S.host.styles && S.host.styles.css && S.host.styles.css.fonts;
+  if (fonts && !document.getElementById("host-fonts")) {
+    const st = document.createElement("style"); st.id = "host-fonts"; st.textContent = fonts; document.head.appendChild(st);
+  }
+  const inset = S.host.safeAreaInsets;
+  if (inset) document.body.style.padding = `${inset.top || 0}px ${inset.right || 0}px ${inset.bottom || 0}px ${inset.left || 0}px`;
+}
+
+let started = false;
+function start(view, from, to) {
+  if (started) return;
+  started = true;
+  if (view === "add") { S.view = "transactions"; S.pendingAdd = true; }
+  else if (view) S.view = view;
+  [S.from, S.to] = presetRange("month");
+  if (from && to) {
+    S.from = from; S.to = to;
+    const m = presetRange("month"), p = presetRange("prev");
+    S.preset = from === m[0] && to === m[1] ? "month" : from === p[0] && to === p[1] ? "prev" : "custom";
+  }
+  load().then(() => { if (S.pendingAdd) { S.pendingAdd = false; openTxForm(); } });
+}
+
+Bridge.on("ui/notifications/tool-input", (p) => { S.toolInput = p.arguments || {}; });
+Bridge.on("ui/notifications/tool-result", (r) => {
+  const out = (r && r.structuredContent) || {};
+  start(out.view || S.toolInput && S.toolInput.view, out.date_from, out.date_to);
+});
+Bridge.on("ui/notifications/host-context-changed", (ctx) => { applyHost(ctx); render(); });
+Bridge.on("ui/notifications/tool-cancelled", () => {});
+Bridge.on("ui/resource-teardown", () => ({}));
+Bridge.on("ping", () => ({}));
+
+(async function init() {
+  if (!Bridge.inHost) {
+    $app.innerHTML = '<div class="empty"><b>Finance Agent</b>This screen opens inside Claude. Ask Claude: “open my money app”.</div>';
+    return;
+  }
+  try {
+    const res = await Bridge.request("ui/initialize", {
+      protocolVersion: "2026-01-26",
+      appInfo: { name: "finance-agent", version: "1.0.0" },
+      clientInfo: { name: "finance-agent", version: "1.0.0" },
+      capabilities: {},
+      appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+    }, 15000);
+    applyHost(res && res.hostContext);
+    Bridge.notify("ui/notifications/initialized", {});
+  } catch (e) {
+    applyHost({});
+  }
+  render();
+  // If the tool result doesn't arrive (e.g. an old message shown again), start with this month.
+  setTimeout(() => start(S.toolInput && S.toolInput.view), 1200);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+"""The in-chat app (MCP Apps): the tools point at the page, the page is served correctly and is self-contained.
+Pure tests: no database."""
+
+import asyncio
+import re
+from datetime import date
+
+import pytest
+
+from app import server
+from app.errors import UserError
+from app.services.dashboard import period
+
+
+def _tools():
+    return {t.name: t for t in asyncio.run(server.mcp.list_tools())}
+
+
+def test_open_app_points_claude_at_the_page():
+    meta = _tools()["open_app"].meta
+    assert meta["ui"]["resourceUri"] == server.APP_URI
+    assert "visibility" not in meta["ui"]          # Claude may call it
+
+
+def test_dashboard_tool_is_for_the_page_only():
+    ui = _tools()["app_dashboard"].meta["ui"]
+    assert ui["resourceUri"] == server.APP_URI and ui["visibility"] == ["app"]
+
+
+def test_page_is_served_as_an_mcp_app():
+    contents = asyncio.run(server.mcp.read_resource(server.APP_URI))
+    assert contents[0].mime_type == "text/html;profile=mcp-app"
+    assert "<script>" in contents[0].content
+
+
+def test_page_loads_nothing_from_the_internet():
+    html = server.APP_HTML
+    assert not re.search(r"""(src|href)\s*=\s*["']?https?://""", html), "external file in the page"
+    assert "fetch(" not in html and "XMLHttpRequest" not in html, "the page must only talk through Claude"
+
+
+def test_page_escapes_what_it_shows():
+    # Every piece of user text (notes, merchants, names) goes through esc() before it becomes HTML.
+    assert "const esc = " in server.APP_HTML
+    assert "${t.note}" not in server.APP_HTML and "${t.merchant}" not in server.APP_HTML
+
+
+def test_page_saves_only_through_preview_and_a_save_tap():
+    html = server.APP_HTML
+    assert 'callTool("preview_transactions"' in html and 'callTool("save_draft"' in html
+    assert html.index('callTool("preview_transactions"') < html.index('callTool("save_draft"')
+
+
+def test_period_defaults_to_this_month_and_stops_today():
+    today = date(2026, 12, 19)
+    assert period(None, None, today) == (date(2026, 12, 1), today)
+    assert period("2026-11-01", "2027-01-31", today) == (date(2026, 11, 1), today)
+    with pytest.raises(UserError):
+        period("2026-12-10", "2026-12-01", today)
+    with pytest.raises(UserError):
+        period("1 Dec", None, today)

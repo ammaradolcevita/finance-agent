@@ -13,7 +13,10 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Literal
 
+from pathlib import Path
+
 from mcp.server import MCPServer
+from mcp.server.apps import Apps
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
@@ -26,11 +29,12 @@ from app.auth import BearerAuthMiddleware
 from app.config import Settings, load_settings
 from app.errors import UserError
 from app.instructions import SERVER_INSTRUCTIONS
-from app.models import (AccountChangeOut, AddAccountOut, BalanceOut, CategoryChangeOut, ContextOut, FindOut,
-                        ForecastOut, MergeOut, OverviewOut, PreviewOut, QueryOut, SaveOut, TransactionIn, TxType,
-                        UpdateOut, VoidOut)
+from app.models import (AccountChangeOut, AddAccountOut, BalanceOut, CategoryChangeOut, ContextOut, DashboardOut,
+                        FindOut, ForecastOut, MergeOut, OpenAppOut, OverviewOut, PreviewOut, QueryOut, SaveOut,
+                        TransactionIn, TxType, UpdateOut, VoidOut)
 from app.services import accounts as accounts_service
 from app.services import categories as categories_service
+from app.services import dashboard as dashboard_service
 from app.services import forecast as forecast_service
 from app.services import overview as overview_service
 from app.services import query as query_service
@@ -38,8 +42,6 @@ from app.services import context as context_service
 from app.services import transactions as tx_service
 
 log = logging.getLogger("finance_agent")
-
-mcp = MCPServer(name="finance-agent", instructions=SERVER_INSTRUCTIONS)
 
 _settings: Settings | None = None
 
@@ -80,6 +82,49 @@ def logged_tool(fn: Callable[..., Any]) -> Callable[..., Any]:
 
 def _now() -> datetime:
     return datetime.now(settings().timezone)
+
+
+# --- The in-chat app (MCP Apps) --------------------------------------------------------------------------
+# A tool can carry a link to a small web page (a `ui://` resource). Claude shows that page inside the chat;
+# the page then calls our tools through Claude (same connection, same token), never the internet directly.
+# open_app is for Claude ("show me my money"); app_dashboard is visible only to the page itself.
+
+APP_URI = "ui://finance-agent/app.html"
+APP_HTML = (Path(__file__).parent / "ui" / "app.html").read_text(encoding="utf-8")
+apps = Apps()
+apps.add_html_resource(APP_URI, APP_HTML, name="Finance Agent app", title="Finance Agent",
+                       description="Transactions, report and accounts, with forms to add and fix records",
+                       prefers_border=False)
+
+
+@apps.tool(resource_uri=APP_URI, meta={"ui/resourceUri": APP_URI},   # flat key: for older hosts
+           annotations=ToolAnnotations(title="Open the money app", read_only_hint=True))
+@logged_tool
+def open_app(view: Literal["transactions", "report", "accounts", "add"] = "transactions",
+             date_from: str | None = None, date_to: str | None = None) -> OpenAppOut:
+    """Open the Finance Agent app inside the chat: the transaction list, a spending report with charts,
+    the accounts with balances, and forms where the user adds, fixes or cancels records themselves.
+    Use it when the user wants to see or browse their money, or wants to enter something by hand.
+    view picks the first screen; dates (YYYY-MM-DD) pick the period (default: this month)."""
+    today = _now().date()
+    start, end = dashboard_service.period(date_from, date_to, today)
+    return OpenAppOut(view=view, date_from=start, date_to=end,
+                      message="The app is open in the chat. Everything the user saves there goes through the "
+                              "same checks (preview, then their own Save tap).")
+
+
+@apps.tool(resource_uri=APP_URI, visibility=["app"],
+           annotations=ToolAnnotations(title="App screen data", read_only_hint=True))
+@logged_tool
+def app_dashboard(date_from: str | None = None, date_to: str | None = None,
+                  account: str | None = None) -> DashboardOut:
+    """Data for the app screen (called by the app page, not by Claude): totals, chart series, category
+    totals, transactions, accounts and categories for one period and optional account."""
+    with db.tx() as conn:
+        return dashboard_service.dashboard(conn, settings().timezone, _now(), date_from, date_to, account)
+
+
+mcp = MCPServer(name="finance-agent", instructions=SERVER_INSTRUCTIONS, extensions=[apps])
 
 
 @mcp.tool(annotations=ToolAnnotations(title="Get context", read_only_hint=True))
