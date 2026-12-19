@@ -1,0 +1,247 @@
+"""Try the in-chat app on your laptop, without Claude and without touching real data.
+
+It plays the part of Claude (the "host"): it shows app/ui/app.html in a frame, answers the page's
+postMessage requests, and runs the real MCP tools from app/server.py.
+
+Safety, in plain words:
+- It uses the PRACTICE database (APP_DATABASE_URL from .env) and refuses to start if that is the
+  production database from .env.prod.
+- Everything runs inside ONE database transaction that is never committed: made-up demo data is added
+  at start, every save from the page goes into the same transaction, and all of it is rolled back when
+  you stop the script (Ctrl+C). Nothing is ever kept.
+- It listens on 127.0.0.1 only (your own laptop), so no one else can open it.
+
+Run (from finance-agent/):  uv run --env-file .env python scripts/ui_dev_host.py
+Then open http://127.0.0.1:8765
+"""
+
+import asyncio
+import os
+import random
+import re
+import sys
+from contextlib import contextmanager
+from datetime import datetime, timedelta
+from decimal import Decimal as D
+from pathlib import Path
+
+import psycopg
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+from app import db  # noqa: E402
+
+PORT = 8765
+
+
+def _host(url: str | None) -> str | None:
+    m = re.search(r"@([^/:?]+)", url or "")
+    return m.group(1) if m else None
+
+
+def open_practice_connection() -> psycopg.Connection:
+    url = os.environ.get("APP_DATABASE_URL", "")
+    env_prod = REPO / ".env.prod"
+    if not url:
+        raise SystemExit("APP_DATABASE_URL is not set. Run with: uv run --env-file .env python scripts/ui_dev_host.py")
+    if not env_prod.exists():
+        raise SystemExit("No .env.prod to compare with: refusing to guess which database this is.")
+    m = re.search(r"^DATABASE_URL=(.*)$", env_prod.read_text(encoding="utf-8"), re.M)
+    if m and _host(m.group(1)) == _host(url):
+        raise SystemExit("APP_DATABASE_URL points to PRODUCTION. The dev host only runs on the practice branch.")
+    conn = psycopg.connect(url, connect_timeout=10)
+    conn.execute("SELECT 1")        # opens the outer transaction; from now on every block is a savepoint
+    return conn
+
+
+# --- made-up demo data (all of it is rolled back at the end) -------------------------------------------
+
+CATEGORIES = [  # name, kind, parent
+    ("Groceries", "regular", None), ("Supermarket", "regular", "Groceries"), ("Bakery", "regular", "Groceries"),
+    ("Market", "regular", "Groceries"), ("Cafes & eating out", "regular", None), ("Transport", "regular", None),
+    ("Subscriptions", "regular", None), ("Clothes", "regular", None), ("Home", "regular", None),
+    ("Rent", "structural", None), ("Salary", "regular", None), ("Side income", "regular", None),
+    ("Loans", "excluded", None),
+]
+
+
+def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
+    from app.models import ItemIn, TransactionIn as T
+    from app.services import accounts as acc
+    from app.services import transactions as tx
+    from app.server import settings
+
+    tz = settings().timezone
+    conn.execute("UPDATE categories SET is_active = FALSE")     # hide whatever is there (rolled back later)
+    ids: dict[str, int] = {}
+    for name, kind, parent in CATEGORIES:
+        row = conn.execute("SELECT id FROM categories WHERE lower(name) = lower(%s)", (name,)).fetchone()
+        parent_id = ids.get(parent) if parent else None
+        if row:
+            conn.execute("UPDATE categories SET is_active = TRUE, kind = %s, parent_id = %s, aliases = '{}' "
+                         "WHERE id = %s", (kind, parent_id, row[0]))
+            ids[name] = row[0]
+        else:
+            ids[name] = conn.execute("INSERT INTO categories (name, kind, parent_id) VALUES (%s, %s, %s) RETURNING id",
+                                     (name, kind, parent_id)).fetchone()[0]
+
+    start = (now - timedelta(days=75)).date()
+    common = dict(opening_time=None, price_ref=None, tz=tz, now=now)
+    acc.add_account(conn, name="Main Bank", description="salary arrives here, rent is paid from here", unit="EUR",
+                    opening_amount_eur=D("1850"), opening_units=None, opening_date=start.isoformat(),
+                    default_for="income", **common)
+    acc.add_account(conn, name="Daily Card", description="everyday spending", unit="EUR",
+                    opening_amount_eur=D("240"), opening_units=None, opening_date=start.isoformat(),
+                    default_for="expense", **common)
+    acc.add_account(conn, name="Savings", description="emergency fund", unit="EUR", opening_amount_eur=D("3000"),
+                    opening_units=None, opening_date=start.isoformat(), default_for=None, **common)
+    acc.add_account(conn, name="Bitcoin", description="long-term coins", unit="BTC", opening_amount_eur=D("1200"),
+                    opening_units=D("0.02"), opening_date=start.isoformat(), default_for=None, **common)
+
+    rnd = random.Random(7)
+    items: list = []
+    day = start + timedelta(days=1)
+    while day <= now.date():
+        d = day.isoformat()
+        if day.day == 1:
+            items += [T(type="expense", amount_eur=D("950"), account="Main Bank", category="Rent", date=d, merchant="Landlord"),
+                      T(type="transfer", amount_eur=D("600"), account="Main Bank", to_account="Daily Card", date=d,
+                        note="allowance")]
+        if day.day == 15:
+            items += [T(type="transfer", amount_eur=D("500"), account="Main Bank", to_account="Daily Card", date=d),
+                      T(type="transfer", amount_eur=D("300"), account="Main Bank", to_account="Savings", date=d)]
+        if day.day == 25:
+            items.append(T(type="income", amount_eur=D("2650"), category="Salary", date=d, merchant="Employer"))
+        if day.day == 5:
+            items += [T(amount_eur=D("12.99"), category="Subscriptions", date=d, merchant="Music service"),
+                      T(amount_eur=D("9.99"), category="Subscriptions", date=d, merchant="Cloud storage")]
+        if day.day == 20 and day.month % 2 == 0:
+            items.append(T(type="income", amount_eur=D("180"), category="Side income", date=d, note="design job"))
+        for _ in range(rnd.choice([0, 1, 1, 2, 2, 3])):
+            cat, merchant, lo, hi, note = rnd.choice([
+                ("Supermarket", "FreshMart", 6, 48, None), ("Supermarket", "Corner Market", 3, 22, None),
+                ("Bakery", "Bread & Co", 2, 9, "croissants"), ("Market", "Saturday market", 5, 25, "vegetables"),
+                ("Cafes & eating out", "Blue Cup Cafe", 3, 9, "coffee"),
+                ("Cafes & eating out", "Noodle Bar", 11, 28, "dinner with friends"),
+                ("Transport", "City transit", 2, 18, None), ("Home", "HomeStore", 4, 35, "kitchen things"),
+                ("Clothes", "Style Shop", 19, 70, None)])
+            amount = D(rnd.randint(lo * 100, hi * 100)) / 100
+            items.append(T(amount_eur=amount, category=cat, merchant=merchant, date=d, note=note,
+                           tags=["impulse"] if rnd.random() < .08 else []))
+        day += timedelta(days=1)
+    items.append(T(amount_eur=D("13.07"), category="Supermarket", merchant="FreshMart", date=(now.date() - timedelta(days=1)).isoformat(),
+                   source="receipt", note="weekly shop",
+                   items=[ItemIn(name_raw="SALMON FILLET", name_clean="Salmon", quantity=D("1"), price_eur=D("5.99")),
+                          ItemIn(name_raw="MILK 1L", name_clean="Milk", quantity=D("2"), quantity_unit="pcs", price_eur=D("2.38")),
+                          ItemIn(name_raw="APPLES", name_clean="Apples", quantity=D("0.85"), quantity_unit="kg", price_eur=D("2.20")),
+                          ItemIn(name_raw="DARK CHOC", name_clean="Dark chocolate", quantity=D("1"), price_eur=D("2.50"))]))
+    preview = tx.preview_transactions(conn, items, tz, now)
+    assert preview.status == "ready", preview.questions
+    tx.save_draft(conn, preview.draft_id)
+    print(f"Demo data ready: 4 accounts, {len(CATEGORIES)} categories, {len(items)} records (all temporary).")
+
+
+# --- the fake host ------------------------------------------------------------------------------------
+
+HARNESS = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>Finance Agent · dev host</title>
+<style>
+ body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#2a2a2e;color:#ddd;display:flex;gap:18px;padding:18px;min-height:100vh;box-sizing:border-box}
+ body.light{background:#e9e7e1;color:#222}
+ .col{display:flex;flex-direction:column;gap:10px} .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px}
+ button{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid #666;background:transparent;color:inherit;cursor:pointer}
+ .chat{background:#1d1d20;border-radius:14px;padding:14px;width:var(--w);transition:width .2s} body.light .chat{background:#fafaf8}
+ .bubble{font-size:14px;opacity:.75;margin-bottom:10px} iframe{border:0;width:100%;height:300px;display:block;border-radius:18px}
+ .chat.full{position:fixed;inset:0;width:auto;border-radius:0;z-index:5;overflow:auto} .chat.full iframe{min-height:100vh}
+ #log{font:12px ui-monospace,monospace;white-space:pre-wrap;max-width:420px;opacity:.85}
+</style></head><body>
+<div class="col">
+ <div class="bar"><b>Fake Claude host</b> (demo data, nothing is kept)
+  <button onclick="setW(390)">Phone</button><button onclick="setW(760)">Wide</button>
+  <button onclick="toggleTheme()">Light / dark</button><button onclick="location.reload()">Reload</button></div>
+ <div class="chat" id="chat" style="--w:390px"><div class="bubble">You: open my money app</div>
+  <iframe id="frame" sandbox="allow-scripts allow-forms"></iframe></div>
+</div>
+<div id="log"><b>Messages the app sent to "Claude":</b>\n</div>
+<script>
+const frame = document.getElementById('frame'), chat = document.getElementById('chat');
+// ?drive=1 lets a test script reach inside the frame (same origin); normal mode is isolated like in Claude.
+if (new URLSearchParams(location.search).has('drive')) frame.sandbox.add('allow-same-origin');
+fetch('/app.html').then(r => r.text()).then(html => { frame.srcdoc = html; });   // like Claude: the page arrives as text
+let theme = 'dark', mode = 'inline';
+const ctx = () => ({theme, displayMode: mode, availableDisplayModes: ['inline','fullscreen'], platform: 'web', locale: 'en-GB', timeZone: 'Europe/Amsterdam'});
+const send = (m) => frame.contentWindow.postMessage({jsonrpc:'2.0', ...m}, '*');
+const log = (t) => document.getElementById('log').append(t + '\\n');
+function setW(w){ chat.style.setProperty('--w', w + 'px'); }
+function toggleTheme(){ theme = theme === 'dark' ? 'light' : 'dark'; document.body.classList.toggle('light', theme==='light');
+  send({method:'ui/notifications/host-context-changed', params:{theme}}); }
+async function call(name, args){ const r = await fetch('/call', {method:'POST', headers:{'content-type':'application/json'},
+  body: JSON.stringify({name, arguments: args || {}})}); return r.json(); }
+window.addEventListener('message', async (e) => {
+  if (e.source !== frame.contentWindow) return;
+  const m = e.data; if (!m || m.jsonrpc !== '2.0') return;
+  if (m.method === 'ui/initialize') send({id: m.id, result: {protocolVersion: '2026-01-26', hostInfo: {name: 'dev-host', version: '1'}, hostCapabilities: {serverTools: {}}, hostContext: ctx()}});
+  else if (m.method === 'ui/notifications/initialized') {
+    const args = {view: 'transactions'};
+    send({method: 'ui/notifications/tool-input', params: {arguments: args}});
+    send({method: 'ui/notifications/tool-result', params: await call('open_app', args)});
+  }
+  else if (m.method === 'tools/call') { log('tools/call ' + m.params.name); send({id: m.id, result: await call(m.params.name, m.params.arguments)}); }
+  else if (m.method === 'ui/notifications/size-changed') frame.style.height = Math.max(200, m.params.height) + 'px';
+  else if (m.method === 'ui/request-display-mode') { mode = m.params.mode; chat.classList.toggle('full', mode === 'fullscreen');
+    send({id: m.id, result: {mode}}); send({method:'ui/notifications/host-context-changed', params:{displayMode: mode}}); }
+  else if (m.method === 'ui/message') { log('ui/message → ' + JSON.stringify(m.params.content)); send({id: m.id, result: {}}); }
+  else if (m.id !== undefined) send({id: m.id, result: {}});
+});
+</script></body></html>"""
+
+
+def main() -> None:
+    import uvicorn
+    from mcp.server.mcpserver.exceptions import ToolError
+    from starlette.applications import Starlette
+    from starlette.requests import Request
+    from starlette.responses import HTMLResponse, JSONResponse
+    from starlette.routing import Route
+
+    conn = open_practice_connection()
+
+    @contextmanager
+    def shared_tx(role="app"):
+        with conn.transaction():          # a savepoint inside the never-committed outer transaction
+            yield conn
+
+    db.tx = shared_tx                     # every tool now uses the shared, temporary transaction
+    from app import server
+
+    server.settings()
+    seed_demo(conn, server._now())
+    lock = asyncio.Lock()
+
+    async def index(request: Request) -> HTMLResponse:
+        return HTMLResponse(HARNESS)
+
+    async def app_page(request: Request) -> HTMLResponse:
+        return HTMLResponse(server.APP_HTML)
+
+    async def call(request: Request) -> JSONResponse:
+        body = await request.json()
+        async with lock:
+            try:
+                result = await server.mcp.call_tool(body["name"], body.get("arguments") or {})
+                return JSONResponse(result.model_dump(by_alias=True, exclude_none=True, mode="json"))
+            except ToolError as e:
+                return JSONResponse({"isError": True, "content": [{"type": "text", "text": str(e)}]})
+
+    web = Starlette(routes=[Route("/", index), Route("/app.html", app_page), Route("/call", call, methods=["POST"])])
+    print(f"Open http://127.0.0.1:{PORT}  (Ctrl+C to stop; everything is rolled back)")
+    try:
+        uvicorn.run(web, host="127.0.0.1", port=PORT, log_level="warning")
+    finally:
+        conn.rollback()
+        conn.close()
+        print("Rolled back. Nothing was kept.")
+
+
+if __name__ == "__main__":
+    main()
