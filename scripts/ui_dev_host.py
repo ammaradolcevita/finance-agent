@@ -36,7 +36,7 @@ PORT = 8765
 LOCAL_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 # Only the tools the app page uses; anything else is refused (least privilege, even on the laptop).
 PAGE_TOOLS = {"open_app", "app_dashboard", "app_transaction", "preview_transactions", "save_draft", "update_transaction",
-              "void_transaction", "add_account", "update_account"}
+              "void_transaction", "add_account", "update_account", "add_category", "update_category"}
 
 
 def _host(url: str | None) -> str | None:
@@ -101,6 +101,8 @@ def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
     acc.add_account(conn, name="Daily Card", description="everyday spending", unit="EUR",
                     opening_amount_eur=D("240"), opening_units=None, opening_date=start.isoformat(),
                     default_for="expense", **common)
+    acc.update_account(conn, "Daily Card", group="Spending", daily_plan_eur=D("30"))
+    acc.update_account(conn, "Main Bank", group="Spending", sort_order=1)
     acc.add_account(conn, name="Savings", description="emergency fund", unit="EUR", opening_amount_eur=D("3000"),
                     opening_units=None, opening_date=start.isoformat(), default_for=None, **common)
     acc.add_account(conn, name="Bitcoin", description="long-term coins", unit="BTC", opening_amount_eur=D("1200"),
