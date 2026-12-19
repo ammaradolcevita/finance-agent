@@ -31,7 +31,7 @@ from app.errors import UserError
 from app.instructions import SERVER_INSTRUCTIONS
 from app.models import (AccountChangeOut, AddAccountOut, BalanceOut, CategoryChangeOut, ContextOut, DashboardOut,
                         FindOut, ForecastOut, MergeOut, OpenAppOut, OverviewOut, PreviewOut, QueryOut, SaveOut,
-                        TransactionIn, TxType, UpdateOut, VoidOut)
+                        TransactionIn, TransactionOut, TxType, UpdateOut, VoidOut)
 from app.services import accounts as accounts_service
 from app.services import categories as categories_service
 from app.services import dashboard as dashboard_service
@@ -117,11 +117,24 @@ def open_app(view: Literal["transactions", "report", "accounts", "add"] = "trans
            annotations=ToolAnnotations(title="App screen data", read_only_hint=True))
 @logged_tool
 def app_dashboard(date_from: str | None = None, date_to: str | None = None,
-                  account: str | None = None) -> DashboardOut:
-    """Data for the app screen (called by the app page, not by Claude): totals, chart series, category
-    totals, transactions, accounts and categories for one period and optional account."""
+                  account: str | None = None, limit: int = dashboard_service.DEFAULT_LIMIT) -> DashboardOut:
+    """Data for the app screen (called by the app page, not by Claude): balance, safe to spend, totals with
+    last month's for comparison, chart series, category groups, list rows, quick-add categories, accounts
+    and categories for one period and optional account."""
     with db.tx() as conn:
-        return dashboard_service.dashboard(conn, settings().timezone, _now(), date_from, date_to, account)
+        return dashboard_service.dashboard(conn, settings().timezone, _now(), date_from, date_to, account, limit)
+
+
+@apps.tool(resource_uri=APP_URI, visibility=["app"],
+           annotations=ToolAnnotations(title="App record detail", read_only_hint=True))
+@logged_tool
+def app_transaction(transaction_id: int) -> TransactionOut:
+    """One record with its receipt items, for the app's detail sheet (called by the app page only)."""
+    with db.tx() as conn:
+        found = tx_service.load_transactions(conn, [transaction_id])
+    if not found:
+        raise UserError("not_found", f"There is no transaction #{transaction_id}.")
+    return found[0]
 
 
 mcp = MCPServer(name="finance-agent", instructions=SERVER_INSTRUCTIONS, extensions=[apps])

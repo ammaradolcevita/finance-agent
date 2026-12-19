@@ -22,8 +22,9 @@ def test_open_app_points_claude_at_the_page():
     assert "visibility" not in meta["ui"]          # Claude may call it
 
 
-def test_dashboard_tool_is_for_the_page_only():
-    ui = _tools()["app_dashboard"].meta["ui"]
+@pytest.mark.parametrize("name", ["app_dashboard", "app_transaction"])
+def test_page_tools_are_for_the_page_only(name):
+    ui = _tools()[name].meta["ui"]
     assert ui["resourceUri"] == server.APP_URI and ui["visibility"] == ["app"]
 
 
