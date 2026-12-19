@@ -187,7 +187,8 @@ def _hero(conn: psycopg.Connection, accounts: list, acc: int | None, acc_name: s
 
 def _safe_to_spend(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, accounts: list,
                    acc: int | None) -> SafeToSpend | None:
-    """Only for the overview or the daily-spending account itself."""
+    """Only for the overview or the daily-spending account itself. The user's own daily plan wins; without one,
+    the plan is the balance spread over the days left (today included), so the month ends at 0."""
     default = next((a for a in accounts if a.is_default_expense and a.unit == "EUR"), None)
     if default is None or (acc is not None and acc != default.id):
         return None
@@ -196,10 +197,34 @@ def _safe_to_spend(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, accoun
     except UserError:
         return None
     days = f.days_left + 1                       # today included
-    per_day = max(ZERO, (f.balance_eur / days).quantize(CENT, ROUND_HALF_UP))
-    return SafeToSpend(account=f.account, balance_eur=f.balance_eur, days_left=days, per_day_eur=per_day,
-                       avg_per_day_eur=f.avg_per_day_eur, on_track=f.avg_per_day_eur <= per_day,
+    calculated = max(ZERO, (f.balance_eur / days).quantize(CENT, ROUND_HALF_UP))
+    plan = default.daily_plan_eur or calculated
+    today = now.astimezone(tz).date()
+    spent_today = Decimal(conn.execute(
+        "SELECT COALESCE(sum(amount_eur), 0) FROM v_spending WHERE account_id = %s AND category_kind = 'regular' "
+        "AND day = %s", (default.id, today)).fetchone()[0])
+    return SafeToSpend(account=f.account, balance_eur=f.balance_eur, days_left=days, per_day_eur=plan,
+                       is_custom=default.daily_plan_eur is not None, calculated_per_day_eur=calculated,
+                       avg_per_day_eur=f.avg_per_day_eur, spent_today_eur=spent_today,
+                       left_today_eur=max(ZERO, plan - spent_today), on_track=f.avg_per_day_eur <= plan,
                        days_of_data=f.days_of_data)
+
+
+def _mark_days(conn: psycopg.Connection, days: list[DayTotal], safe: SafeToSpend | None, accounts: list,
+               start: date, end: date) -> None:
+    """Adds everyday spending on the daily-spending account to each day, and how far it went above the plan.
+    Only regular spending counts: rent or a big one-off isn't "a day above plan"."""
+    if safe is None:
+        return
+    default = next(a for a in accounts if a.name == safe.account)
+    daily = dict(conn.execute(
+        "SELECT day, sum(amount_eur) FROM v_spending WHERE account_id = %s AND category_kind = 'regular' "
+        "AND day BETWEEN %s AND %s GROUP BY day", (default.id, start, end)).fetchall())
+    for d in days:
+        amount = Decimal(daily.get(d.day, ZERO))
+        d.daily_eur = amount
+        if amount > safe.per_day_eur:
+            d.above_plan_by_eur = amount - safe.per_day_eur
 
 
 def _quick(conn: psycopg.Connection, today: date) -> list[str]:
@@ -250,14 +275,17 @@ def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: 
         category_id = row[0]
     transactions, has_more = _rows(conn, start, end, acc, limit, text, category_id)
     accounts = list_accounts(conn)
+    safe = _safe_to_spend(conn, tz, now, accounts, acc)
+    days = _per_day(conn, start, end, acc, month=False)
+    _mark_days(conn, days, safe, accounts, start, end)
 
     return DashboardOut(
         today=today, date_from=start, date_to=end, account=acc_name,
-        hero=_hero(conn, accounts, acc, acc_name), safe_to_spend=_safe_to_spend(conn, tz, now, accounts, acc),
+        hero=_hero(conn, accounts, acc, acc_name), safe_to_spend=safe,
         spending_eur=spending, income_eur=income,
         prev_from=prev[0] if prev else None, prev_to=prev[1] if prev else None,
         prev_spending_eur=prev_spending, prev_income_eur=prev_income,
-        days=_per_day(conn, start, end, acc, month=False),
+        days=days,
         bucket="month" if month_bucket else "day", series=_per_day(conn, start, end, acc, month=month_bucket),
         spending_groups=_groups(conn, "v_spending", start, end, prev, acc),
         income_groups=_groups(conn, "v_income", start, end, prev, acc),

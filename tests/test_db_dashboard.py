@@ -169,3 +169,50 @@ def test_no_comparison_with_a_stretch_before_tracking_began(world):
     d = dashboard(conn, AMS, now, *MONTH)          # 1–15 May would start before the first record (10 May)
     assert d.prev_from is None and d.prev_spending_eur is None
     assert d.spending_groups[0].prev_amount_eur is None
+
+
+# --- groups, daily plan, icons (migration 003) ----------------------------------------------
+
+def test_accounts_can_sit_in_groups(world):
+    conn, _ = world
+    acc.update_account(conn, "Test Card", group="Spending ")
+    acc.update_account(conn, "Test Main Bank", group="Spending", sort_order=2)
+    groups = {a.name: (a.group_name, a.sort_order) for a in acc.list_accounts(conn)}
+    assert groups["Test Card"] == ("Spending", 0) and groups["Test Main Bank"] == ("Spending", 2)
+    acc.update_account(conn, "Test Card", group="")                 # out of the group again
+    assert {a.name: a.group_name for a in acc.list_accounts(conn)}["Test Card"] is None
+
+
+def test_own_daily_plan_wins_and_days_above_it_are_marked(world):
+    conn, now = world
+    record(conn, now, T(amount_eur=D("12"), category="Test Groceries Alpha"),
+           T(amount_eur=D("500"), category="Test Rent Omega", account="Test Card"))   # rent is not "a day above plan"
+    acc.update_account(conn, "Test Card", daily_plan_eur=D("10"))
+    s = dashboard(conn, AMS, now, *MONTH).safe_to_spend
+    assert (s.per_day_eur, s.is_custom, s.spent_today_eur, s.left_today_eur) == (D("10"), True, D("12"), D("0"))
+    today = next(x for x in dashboard(conn, AMS, now, *MONTH).days if x.day == date(2026, 6, 15))
+    assert (today.daily_eur, today.above_plan_by_eur) == (D("12"), D("2"))
+    acc.update_account(conn, "Test Card", daily_plan_eur=D("0"))      # 0 = back to the calculated plan
+    s = dashboard(conn, AMS, now, *MONTH).safe_to_spend
+    assert not s.is_custom and s.per_day_eur == s.calculated_per_day_eur
+
+
+def test_daily_plan_must_be_a_money_amount(world):
+    conn, _ = world
+    with pytest.raises(UserError):
+        acc.update_account(conn, "Test Card", daily_plan_eur=D("-5"))
+    with pytest.raises(UserError):
+        acc.update_account(conn, "Test Card", daily_plan_eur=D("1.234"))
+
+
+def test_categories_carry_an_icon(world):
+    from app.services import categories as cats
+
+    conn, now = world
+    assert cats.add_category(conn, "Test Tram Beta", icon="🚋").category.icon == "🚋"
+    assert cats.update_category(conn, "Test Groceries Alpha", icon="logo:ah").category.icon == "logo:ah"
+    assert cats.update_category(conn, "Test Groceries Alpha", icon="").category.icon is None
+    icons = {c.name: c.icon for c in dashboard(conn, AMS, now, *MONTH).categories}
+    assert icons["Test Tram Beta"] == "🚋"
+    with pytest.raises(UserError):
+        cats.update_category(conn, "Test Tram Beta", icon="x" * 30)

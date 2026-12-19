@@ -55,10 +55,20 @@ def _check_free(conn: psycopg.Connection, words: list[str], except_id: int | Non
 
 def _out(conn: psycopg.Connection, category_id: int) -> CategoryChangeOut:
     r = conn.execute(
-        "SELECT c.id, c.name, c.kind, p.name, c.description, c.aliases, c.is_active "
+        "SELECT c.id, c.name, c.kind, p.name, c.description, c.aliases, c.is_active, c.icon "
         "FROM categories c LEFT JOIN categories p ON p.id = c.parent_id WHERE c.id = %s", (category_id,)).fetchone()
     return CategoryChangeOut(category=CategoryOut(id=r[0], name=r[1], kind=r[2], parent=r[3], description=r[4],
-                                                  aliases=list(r[5] or [])), is_active=r[6])
+                                                  aliases=list(r[5] or []), icon=r[7]), is_active=r[6])
+
+
+def _clean_icon(icon: str | None) -> str | None:
+    """An emoji or 'logo:<shop>'; an empty string clears it (the app then picks one from the name)."""
+    if icon is None:
+        return None
+    icon = icon.strip()
+    if len(icon) > 24:
+        raise UserError("invalid_icon", "An icon is one emoji or a logo name like 'logo:ah'.")
+    return icon or None
 
 
 def _log(conn: psycopg.Connection, category_id: int, action: str, old: dict, new: dict) -> None:
@@ -90,7 +100,8 @@ def _clean_aliases(aliases: list[str]) -> list[str]:
 
 
 def add_category(conn: psycopg.Connection, name: str, kind: str = "regular", parent: str | None = None,
-                 description: str | None = None, aliases: list[str] | None = None) -> CategoryChangeOut:
+                 description: str | None = None, aliases: list[str] | None = None,
+                 icon: str | None = None) -> CategoryChangeOut:
     name = " ".join(name.split())
     if not name:
         raise UserError("invalid_name", "The category needs a name.")
@@ -102,20 +113,22 @@ def add_category(conn: psycopg.Connection, name: str, kind: str = "regular", par
         raise UserError("invalid_alias", "An alias can't be the same as the name.")
     parent_id = _parent_for(conn, parent, None) if parent else None
     cid = conn.execute(
-        "INSERT INTO categories (name, kind, parent_id, description, aliases) VALUES (%s, %s, %s, %s, %s) "
-        "RETURNING id", (name, kind, parent_id, description, aliases)).fetchone()[0]
-    _log(conn, cid, "create", {}, {"name": name, "kind": kind, "parent_id": parent_id, "aliases": aliases})
+        "INSERT INTO categories (name, kind, parent_id, description, aliases, icon) VALUES (%s, %s, %s, %s, %s, %s) "
+        "RETURNING id", (name, kind, parent_id, description, aliases, _clean_icon(icon))).fetchone()[0]
+    _log(conn, cid, "create", {}, {"name": name, "kind": kind, "parent_id": parent_id, "aliases": aliases,
+                                   "icon": _clean_icon(icon)})
     return _out(conn, cid)
 
 
 def update_category(conn: psycopg.Connection, name: str, *, new_name: str | None = None, kind: str | None = None,
                     parent: str | None = None, remove_parent: bool = False, description: str | None = None,
                     add_aliases: list[str] | None = None, remove_aliases: list[str] | None = None,
-                    archived: bool | None = None) -> CategoryChangeOut:
+                    archived: bool | None = None, icon: str | None = None) -> CategoryChangeOut:
     cid, old_name, old_kind, old_parent, old_desc, old_aliases, old_active = _find(conn, name)
     old_aliases = list(old_aliases or [])
+    old_icon = conn.execute("SELECT icon FROM categories WHERE id = %s", (cid,)).fetchone()[0]
     old = {"name": old_name, "kind": old_kind, "parent_id": old_parent, "description": old_desc,
-           "aliases": old_aliases, "is_active": old_active}
+           "aliases": old_aliases, "is_active": old_active, "icon": old_icon}
     new = dict(old)
     warnings: list[str] = []
     has_children = conn.execute("SELECT 1 FROM categories WHERE parent_id = %s AND is_active LIMIT 1",
@@ -153,6 +166,8 @@ def update_category(conn: psycopg.Connection, name: str, *, new_name: str | None
     if remove_aliases:
         gone = {normalize(a) for a in remove_aliases}
         new["aliases"] = [a for a in new["aliases"] if normalize(a) not in gone]
+    if icon is not None:
+        new["icon"] = _clean_icon(icon)
     if archived is not None:
         if archived and has_children:
             raise UserError("has_children", "Archive or move its subcategories first.")
@@ -167,9 +182,10 @@ def update_category(conn: psycopg.Connection, name: str, *, new_name: str | None
     if not changed:
         raise UserError("no_change", "Nothing to change: the values are the same as before.")
     conn.execute(
-        "UPDATE categories SET name = %s, kind = %s, parent_id = %s, description = %s, aliases = %s, is_active = %s "
-        "WHERE id = %s",
-        (new["name"], new["kind"], new["parent_id"], new["description"], new["aliases"], new["is_active"], cid))
+        "UPDATE categories SET name = %s, kind = %s, parent_id = %s, description = %s, aliases = %s, is_active = %s, "
+        "icon = %s WHERE id = %s",
+        (new["name"], new["kind"], new["parent_id"], new["description"], new["aliases"], new["is_active"],
+         new["icon"], cid))
     _log(conn, cid, "update", {k: old[k] for k in changed}, changed)
     result = _out(conn, cid)
     result.warnings = warnings

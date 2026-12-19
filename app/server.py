@@ -275,13 +275,14 @@ def update_transaction(
 @logged_tool
 def add_category(name: str, kind: Literal["regular", "structural", "excluded"] = "regular",
                  parent: str | None = None, description: str | None = None,
-                 aliases: list[str] | None = None) -> CategoryChangeOut:
+                 aliases: list[str] | None = None, icon: str | None = None) -> CategoryChangeOut:
     """Create a category. kind: regular = everyday spending (in the forecast); structural = counts as
     spending but not in the forecast (rent, travel); excluded = neither spending nor income (loans).
     parent = an existing top-level category (two levels at most). description = one line on what belongs
-    here (helps choose categories later). aliases = other words for it (e.g. 'AH'). Confirm with the user first."""
+    here (helps choose categories later). aliases = other words for it (e.g. 'AH'). icon = one emoji (or
+    'logo:ah' / 'logo:jumbo') shown in the app; leave it out to let the app pick one. Confirm with the user first."""
     with db.tx() as conn:
-        return categories_service.add_category(conn, name, kind, parent, description, aliases)
+        return categories_service.add_category(conn, name, kind, parent, description, aliases, icon)
 
 
 @mcp.tool(annotations=ToolAnnotations(title="Change category"))
@@ -296,14 +297,17 @@ def update_category(
     add_aliases: list[str] | None = None,
     remove_aliases: list[str] | None = None,
     archived: bool | None = None,
+    icon: str | None = None,
 ) -> CategoryChangeOut:
     """Rename, move under a parent (or remove_parent), change kind or description, add/remove aliases,
-    archive (archived=true) or restore (archived=false) a category. All history follows a rename
+    change the icon (one emoji, 'logo:ah', or "" to let the app pick), archive (archived=true; it disappears
+    from lists, past records keep it) or restore (archived=false) a category. All history follows a rename
     automatically. Names must match exactly or by alias. Explain the change and get a yes first."""
     with db.tx() as conn:
         return categories_service.update_category(
             conn, name, new_name=new_name, kind=kind, parent=parent, remove_parent=remove_parent,
-            description=description, add_aliases=add_aliases, remove_aliases=remove_aliases, archived=archived)
+            description=description, add_aliases=add_aliases, remove_aliases=remove_aliases, archived=archived,
+            icon=icon)
 
 
 @mcp.tool(annotations=ToolAnnotations(title="Merge categories", destructive_hint=True))
@@ -325,12 +329,19 @@ def update_account(
     default_for: Literal["expense", "income", "both", "none"] | None = None,
     archived: bool | None = None,
     price_ref: str | None = None,
+    group: str | None = None,
+    sort_order: int | None = None,
+    daily_plan_eur: Decimal | None = None,
 ) -> AccountChangeOut:
     """Rename an account, change its description, make it the default for daily expenses/income (or none),
-    archive it (only when its balance is 0) or restore it. The unit can't change. Get a yes first."""
+    put it in a group like a folder (group="Investments"; "" takes it out), set its place in the list
+    (sort_order), set the user's own "safe to spend per day" plan for the daily-spending account
+    (daily_plan_eur; 0 removes it and the app calculates again), archive it (only when its balance is 0) or
+    restore it. The unit can't change. Get a yes first."""
     with db.tx() as conn:
         return accounts_service.update_account(conn, name, new_name=new_name, description=description,
-                                               default_for=default_for, archived=archived, price_ref=price_ref)
+                                               default_for=default_for, archived=archived, price_ref=price_ref,
+                                               group=group, sort_order=sort_order, daily_plan_eur=daily_plan_eur)
 
 
 @mcp.tool(

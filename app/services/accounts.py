@@ -46,13 +46,13 @@ def active_accounts(conn: psycopg.Connection) -> list[AccountRow]:
 def list_accounts(conn: psycopg.Connection, include_archived: bool = False) -> list[AccountOut]:
     rows = conn.execute(
         "SELECT a.id, a.name, a.description, a.unit, a.is_default_expense, a.is_default_income, a.is_active,"
-        "       b.balance_eur, b.balance_units, b.net_invested_eur "
+        "       b.balance_eur, b.balance_units, b.net_invested_eur, a.group_name, a.sort_order, a.daily_plan_eur "
         "FROM accounts a JOIN v_account_balances b ON b.account_id = a.id "
-        "WHERE a.is_active OR %s ORDER BY lower(a.name)",
+        "WHERE a.is_active OR %s ORDER BY lower(COALESCE(a.group_name, '')), a.sort_order, lower(a.name)",
         (include_archived,),
     ).fetchall()
     keys = ["id", "name", "description", "unit", "is_default_expense", "is_default_income", "is_active",
-            "balance_eur", "balance_units", "net_invested_eur"]
+            "balance_eur", "balance_units", "net_invested_eur", "group_name", "sort_order", "daily_plan_eur"]
     return [AccountOut(**dict(zip(keys, r))) for r in rows]
 
 
@@ -185,19 +185,22 @@ def balances_on(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, account: 
 
 def update_account(conn: psycopg.Connection, name: str, *, new_name: str | None = None,
                    description: str | None = None, default_for: str | None = None, archived: bool | None = None,
-                   price_ref: str | None = None) -> AccountChangeOut:
+                   price_ref: str | None = None, group: str | None = None, sort_order: int | None = None,
+                   daily_plan_eur: Decimal | None = None) -> AccountChangeOut:
     """Rename, describe, change defaults ('expense', 'income', 'both' or 'none'), archive or restore an account.
     The unit can't change once the account exists. Archiving is only allowed at balance 0 (euros and coins),
     so money never silently disappears from the totals. Every change goes to the change log."""
     rows = conn.execute("SELECT id, name, description, unit, is_default_expense, is_default_income, is_active, "
-                        "price_ref FROM accounts").fetchall()
+                        "price_ref, group_name, sort_order, daily_plan_eur FROM accounts").fetchall()
     m = resolve(name, [Candidate(r[0], r[1]) for r in rows], allow_fuzzy=False)
     if m.kind == "none":
         hint = f" Did you mean: {', '.join(m.suggestions)}?" if m.suggestions else ""
         raise UserError("unknown_account", f'No account called "{name}".{hint} Use the exact name.')
-    aid, old_name, old_desc, unit, old_exp, old_inc, old_active, old_ref = next(r for r in rows if r[0] == m.candidate.id)
+    (aid, old_name, old_desc, unit, old_exp, old_inc, old_active, old_ref, old_group, old_sort,
+     old_plan) = next(r for r in rows if r[0] == m.candidate.id)
     old = {"name": old_name, "description": old_desc, "is_default_expense": old_exp, "is_default_income": old_inc,
-           "is_active": old_active, "price_ref": old_ref}
+           "is_active": old_active, "price_ref": old_ref, "group_name": old_group, "sort_order": old_sort,
+           "daily_plan_eur": old_plan}
     new = dict(old)
     warnings: list[str] = []
 
@@ -221,6 +224,19 @@ def update_account(conn: psycopg.Connection, name: str, *, new_name: str | None 
             raise UserError("invalid_default", "A coin account can't be a default account.")
         new["is_default_expense"] = default_for in ("expense", "both")
         new["is_default_income"] = default_for in ("income", "both")
+    if group is not None:
+        cleaned = " ".join(group.split()) or None           # an empty group name takes it out of its group
+        if cleaned and len(cleaned) > 40:
+            raise UserError("invalid_group", "A group name can be at most 40 characters.")
+        new["group_name"] = cleaned
+    if sort_order is not None:
+        new["sort_order"] = sort_order
+    if daily_plan_eur is not None:
+        if unit != "EUR":
+            raise UserError("invalid_plan", "A daily plan is for euro accounts.")
+        if daily_plan_eur < 0 or daily_plan_eur.as_tuple().exponent < -2:
+            raise UserError("invalid_plan", "The daily plan is a positive amount with at most 2 decimals (0 clears it).")
+        new["daily_plan_eur"] = daily_plan_eur if daily_plan_eur > 0 else None
     if archived is not None:
         if archived:
             euros, coins = balance_at(conn, aid)
@@ -242,11 +258,12 @@ def update_account(conn: psycopg.Connection, name: str, *, new_name: str | None 
         conn.execute("UPDATE accounts SET is_default_income = FALSE WHERE is_default_income")
     conn.execute(
         "UPDATE accounts SET name = %s, description = %s, is_default_expense = %s, is_default_income = %s, "
-        "is_active = %s, price_ref = %s WHERE id = %s",
+        "is_active = %s, price_ref = %s, group_name = %s, sort_order = %s, daily_plan_eur = %s WHERE id = %s",
         (new["name"], new["description"], new["is_default_expense"], new["is_default_income"], new["is_active"],
-         new["price_ref"], aid))
+         new["price_ref"], new["group_name"], new["sort_order"], new["daily_plan_eur"], aid))
+    as_json = lambda d: {k: str(v) if isinstance(v, Decimal) else v for k, v in d.items()}  # noqa: E731
     conn.execute("INSERT INTO change_log (entity, entity_id, action, old_values, new_values) "
                  "VALUES ('account', %s, 'update', %s, %s)",
-                 (aid, Jsonb({k: old[k] for k in changed}), Jsonb(changed)))
+                 (aid, Jsonb(as_json({k: old[k] for k in changed})), Jsonb(as_json(changed))))
     account = next(a for a in list_accounts(conn, include_archived=True) if a.id == aid)
     return AccountChangeOut(account=account, warnings=warnings)

@@ -63,6 +63,7 @@ class CategoryOut(BaseModel):
     parent: str | None = None
     description: str | None = None
     aliases: list[str] = Field(default_factory=list)
+    icon: str | None = Field(None, description="Emoji or 'logo:<shop>'; empty = picked from the name")
 
 
 class AccountOut(BaseModel):
@@ -76,6 +77,9 @@ class AccountOut(BaseModel):
     balance_eur: Decimal | None = Field(None, description="EUR accounts: current balance")
     balance_units: Decimal | None = Field(None, description="Coin accounts: number of coins held")
     net_invested_eur: Decimal | None = Field(None, description="Coin accounts: euros put in minus taken out")
+    group_name: str | None = Field(None, description="The group (folder) the account sits in, if any")
+    sort_order: int = 0
+    daily_plan_eur: Decimal | None = Field(None, description="The user's own 'safe to spend per day' plan")
 
 
 class ContextOut(BaseModel):
@@ -260,6 +264,8 @@ class DayTotal(BaseModel):
     day: date = Field(description="The day, or the first day of the month when bucket = month")
     spent_eur: Decimal
     income_eur: Decimal
+    daily_eur: Decimal | None = Field(None, description="Everyday (regular) spending on the daily-spending account")
+    above_plan_by_eur: Decimal | None = Field(None, description="How much daily_eur went above the daily plan")
 
 
 class CategoryTotal(BaseModel):
@@ -297,8 +303,12 @@ class SafeToSpend(BaseModel):
     account: str
     balance_eur: Decimal
     days_left: int = Field(description="Days until the end of the month, today included")
-    per_day_eur: Decimal = Field(description="balance ÷ days_left: spend this much a day to reach the end at 0")
+    per_day_eur: Decimal = Field(description="The plan in use: the user's own plan, or the calculated amount")
+    is_custom: bool = Field(description="True when per_day_eur is the user's own plan")
+    calculated_per_day_eur: Decimal = Field(description="balance ÷ days_left: reach the end of the month at 0")
     avg_per_day_eur: Decimal = Field(description="What you usually spend a day (regular spending)")
+    spent_today_eur: Decimal = Field(description="Everyday spending today on this account")
+    left_today_eur: Decimal = Field(description="per_day − spent today (0 when above)")
     on_track: bool
     days_of_data: int
 
