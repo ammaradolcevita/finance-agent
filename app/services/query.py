@@ -36,7 +36,8 @@ Views you can read (nothing else; one SELECT or WITH statement; 3 s; max 500 row
   balance_units, net_invested_eur) — current balances (balance_eur only for EUR accounts).
 - v_items(id, transaction_id, day, account_id, category_id, merchant, name_raw, name_clean, item_type,
   quantity, quantity_unit, price_eur, discount_eur, price_per_unit) — receipt lines of active purchases.
-- v_accounts(id, name, description, unit, is_default_expense, is_default_income, is_active)
+- v_accounts(id, name, description, unit, is_default_expense, is_default_income, is_active, group_name, sort_order,
+  daily_plan_eur, kind)
 - v_categories(id, name, parent, kind, description, aliases, is_active)
 - change_log(id, changed_at, entity, entity_id, action, old_values, new_values) — history of changes.
 Rules: filter dates with the `day` column (the user's local date); voided transactions are already

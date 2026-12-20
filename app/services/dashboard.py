@@ -18,7 +18,11 @@ import psycopg
 from app.errors import UserError
 from app.models import (AccountGroup, CategoryGroup, CategoryTotal, CoinHolding, DashboardOut, DayTotal, Hero,
                         SafeToSpend, TxRow)
+from app.services import coins as coins_service
+from app.services import fx
+from app.services.fx import CURRENCIES
 from app.services import forecast as forecast_service
+from app.services import plans as plans_service
 from app.services.accounts import list_accounts
 from app.services.context import build_context, fetch_categories
 
@@ -69,14 +73,22 @@ def _account(conn: psycopg.Connection, name: str | None) -> tuple[int | None, st
     return row[0], row[1]
 
 
-ACC = "AND (%(acc)s::int IS NULL OR account_id = %(acc)s)"   # fixed SQL; the account id is a parameter
+# Fixed SQL; the account id is a parameter. "All accounts" = everyday life: the work account's results
+# (profits and losses) are its own story and don't count as spending or income there.
+ACC = ("AND (CASE WHEN %(acc)s::int IS NULL THEN account_id NOT IN (SELECT id FROM accounts WHERE kind = 'work') "
+       "ELSE account_id = %(acc)s END)")
+
+
+def _col(acc: int | None) -> str:
+    """One account: its own currency (`amount`). All accounts: euros (`amount_eur`). Fixed names only."""
+    return "amount" if acc is not None else "amount_eur"
 
 
 def _totals(conn: psycopg.Connection, start: date, end: date, acc: int | None) -> tuple[Decimal, Decimal]:
     p = {"start": start, "end": end, "acc": acc}
-    spent = conn.execute(f"SELECT COALESCE(sum(amount_eur), 0) FROM v_spending "
+    spent = conn.execute(f"SELECT COALESCE(sum({_col(acc)}), 0) FROM v_spending "
                          f"WHERE day BETWEEN %(start)s AND %(end)s {ACC}", p).fetchone()[0]
-    income = conn.execute(f"SELECT COALESCE(sum(amount_eur), 0) FROM v_income "
+    income = conn.execute(f"SELECT COALESCE(sum({_col(acc)}), 0) FROM v_income "
                           f"WHERE day BETWEEN %(start)s AND %(end)s {ACC}", p).fetchone()[0]
     return Decimal(spent), Decimal(income)
 
@@ -86,7 +98,7 @@ def _per_day(conn: psycopg.Connection, start: date, end: date, acc: int | None, 
     p = {"start": start, "end": end, "acc": acc}
     series: dict[date, list[Decimal]] = {}
     for view, slot in (("v_spending", 0), ("v_income", 1)):          # our own view names
-        for d, total in conn.execute(f"SELECT {bucket} AS b, sum(amount_eur) FROM {view} "
+        for d, total in conn.execute(f"SELECT {bucket} AS b, sum({_col(acc)}) FROM {view} "
                                      f"WHERE day BETWEEN %(start)s AND %(end)s {ACC} GROUP BY b", p):
             series.setdefault(d, [ZERO, ZERO])[slot] = Decimal(total)
     return [DayTotal(day=d, spent_eur=v[0], income_eur=v[1]) for d, v in sorted(series.items())]
@@ -97,7 +109,7 @@ def _groups(conn: psycopg.Connection, view: str, start: date, end: date, prev: t
     """Top categories (a parent with its children, or a category on its own), biggest first."""
     parent_col = "parent_category" if view == "v_spending" else "NULL::text"
     rows = conn.execute(
-        f"SELECT COALESCE(category, 'No category'), {parent_col}, sum(amount_eur), count(*) FROM {view} "
+        f"SELECT COALESCE(category, 'No category'), {parent_col}, sum({_col(acc)}), count(*) FROM {view} "
         f"WHERE day BETWEEN %(start)s AND %(end)s {ACC} GROUP BY 1, 2", {"start": start, "end": end, "acc": acc})
     groups: dict[str, CategoryGroup] = {}
     for name, parent, amount, count in rows:
@@ -110,7 +122,7 @@ def _groups(conn: psycopg.Connection, view: str, start: date, end: date, prev: t
     if prev:
         top_expr = "COALESCE(parent_category, category)" if view == "v_spending" else "COALESCE(category, 'No category')"
         for top, amount in conn.execute(
-                f"SELECT {top_expr}, sum(amount_eur) FROM {view} WHERE day BETWEEN %(start)s AND %(end)s {ACC} "
+                f"SELECT {top_expr}, sum({_col(acc)}) FROM {view} WHERE day BETWEEN %(start)s AND %(end)s {ACC} "
                 "GROUP BY 1", {"start": prev[0], "end": prev[1], "acc": acc}):
             if top in groups:
                 groups[top].prev_amount_eur = Decimal(amount)
@@ -147,7 +159,9 @@ def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, lim
     if text and text.strip():
         like = "%" + text.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     rows = conn.execute(
-        "SELECT t.id, t.occurred_at, t.occurred_at::date, t.type, t.amount_eur, t.account_id, t.to_account_id,"
+        "SELECT t.id, t.occurred_at, t.occurred_at::date, t.type, "
+        "       CASE WHEN %(acc)s::int IS NULL THEN t.amount_eur WHEN t.to_account_id = %(acc)s THEN t.to_amount "
+        "            ELSE t.amount END, t.account_id, t.to_account_id,"
         "       a.name, ta.name, c.name, p.name, c.kind, t.merchant, t.note, t.tags, t.units, t.unit,"
         "       (SELECT count(*) FROM items i WHERE i.transaction_id = t.id) "
         "FROM transactions t JOIN accounts a ON a.id = t.account_id "
@@ -155,6 +169,8 @@ def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, lim
         "LEFT JOIN categories p ON p.id = c.parent_id "
         "WHERE t.status = 'active' AND t.occurred_at::date BETWEEN %(start)s AND %(end)s "
         "AND (%(acc)s::int IS NULL OR t.account_id = %(acc)s OR t.to_account_id = %(acc)s) "
+        "AND (%(acc)s::int IS NOT NULL OR t.type = 'transfer' "
+        "     OR t.account_id NOT IN (SELECT id FROM accounts WHERE kind = 'work')) "
         "AND (%(cat)s::int IS NULL OR c.id = %(cat)s OR c.parent_id = %(cat)s) "
         "AND (%(like)s::text IS NULL OR t.merchant ILIKE %(like)s OR t.note ILIKE %(like)s OR c.name ILIKE %(like)s "
         "     OR p.name ILIKE %(like)s OR EXISTS (SELECT 1 FROM items i WHERE i.transaction_id = t.id "
@@ -173,23 +189,31 @@ def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, lim
     return out, len(rows) > limit
 
 
-def _hero(conn: psycopg.Connection, accounts: list, acc: int | None, acc_name: str | None) -> Hero:
+def _hero(conn: psycopg.Connection, accounts: list, acc: int | None, acc_name: str | None,
+          total: Decimal) -> Hero:
+    """Money you have now. One account: in its own currency (coins: their value). All: euros, coins included."""
     if acc is not None:
-        a = next((x for x in list_accounts(conn, include_archived=True) if x.id == acc), None)
-        coins = [CoinHolding(account=a.name, units=a.balance_units, unit=a.unit)] if a and a.unit != "EUR" else []
-        return Hero(label=acc_name, balance_eur=a.balance_eur if a else None, accounts_count=1, coins=coins)
-    euro = [a for a in accounts if a.unit == "EUR"]
-    return Hero(label="All accounts", balance_eur=sum((a.balance_eur or ZERO for a in euro), ZERO),
-                accounts_count=len(euro),
+        a = next((x for x in accounts if x.id == acc), None) or \
+            next((x for x in list_accounts(conn, include_archived=True) if x.id == acc), None)
+        if a is None:
+            return Hero(label=acc_name, balance_eur=None, accounts_count=1)
+        if a.unit not in CURRENCIES:
+            return Hero(label=acc_name, balance_eur=a.value, accounts_count=1, coins_value_eur=a.value_eur,
+                        currency=a.currency, coins=[CoinHolding(account=a.name, units=a.balance_units, unit=a.unit)])
+        return Hero(label=acc_name, balance_eur=a.balance, accounts_count=1, currency=a.currency)
+    coins = [a for a in accounts if a.unit not in CURRENCIES]
+    coins_value = sum((a.value_eur or ZERO for a in coins), ZERO) if coins else None
+    return Hero(label="All accounts", balance_eur=total, accounts_count=len(accounts) - len(coins),
+                coins_value_eur=coins_value,
                 coins=[CoinHolding(account=a.name, units=a.balance_units or ZERO, unit=a.unit)
-                       for a in accounts if a.unit != "EUR"])
+                       for a in coins if a.value_eur is None])
 
 
 def _safe_to_spend(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, accounts: list,
                    acc: int | None) -> SafeToSpend | None:
     """Only for the overview or the daily-spending account itself. The user's own daily plan wins; without one,
     the plan is the balance spread over the days left (today included), so the month ends at 0."""
-    default = next((a for a in accounts if a.is_default_expense and a.unit == "EUR"), None)
+    default = next((a for a in accounts if a.is_default_expense and a.unit == "EUR"), None)   # euro accounts only
     if default is None or (acc is not None and acc != default.id):
         return None
     try:
@@ -197,17 +221,20 @@ def _safe_to_spend(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, accoun
     except UserError:
         return None
     days = f.days_left + 1                       # today included
-    calculated = max(ZERO, (f.balance_eur / days).quantize(CENT, ROUND_HALF_UP))
-    plan = default.daily_plan_eur or calculated
     today = now.astimezone(tz).date()
     spent_today = Decimal(conn.execute(
         "SELECT COALESCE(sum(amount_eur), 0) FROM v_spending WHERE account_id = %s AND category_kind = 'regular' "
         "AND day = %s", (default.id, today)).fetchone()[0])
+    # Today's plan: the balance as it was before today's everyday spending (so that spending isn't counted
+    # twice), minus planned payments still due this month (that money is already promised), ÷ days left.
+    planned = plans_service.planned_left(conn, default.id, today)
+    calculated = max(ZERO, ((f.balance_eur + spent_today - planned) / days).quantize(CENT, ROUND_HALF_UP))
+    plan = default.daily_plan_eur or calculated
     return SafeToSpend(account=f.account, balance_eur=f.balance_eur, days_left=days, per_day_eur=plan,
                        is_custom=default.daily_plan_eur is not None, calculated_per_day_eur=calculated,
                        avg_per_day_eur=f.avg_per_day_eur, spent_today_eur=spent_today,
                        left_today_eur=max(ZERO, plan - spent_today), on_track=f.avg_per_day_eur <= plan,
-                       days_of_data=f.days_of_data)
+                       days_of_data=f.days_of_data, planned_left_eur=planned)
 
 
 def _mark_days(conn: psycopg.Connection, days: list[DayTotal], safe: SafeToSpend | None, accounts: list,
@@ -232,11 +259,12 @@ def _quick(conn: psycopg.Connection, today: date) -> list[str]:
     used = [r[0] for r in conn.execute(
         "SELECT c.name FROM transactions t JOIN categories c ON c.id = t.category_id "
         "WHERE t.status = 'active' AND t.type = 'expense' AND c.is_active AND c.kind <> 'excluded' "
+        "AND c.side <> 'income' "
         "AND t.occurred_at::date > %s GROUP BY c.name ORDER BY count(*) DESC, c.name LIMIT %s",
         (today - timedelta(days=QUICK_WINDOW_DAYS), QUICK_COUNT))]
     if len(used) < QUICK_COUNT:
         for (name,) in conn.execute(
-                "SELECT name FROM categories c WHERE is_active AND kind <> 'excluded' "
+                "SELECT name FROM categories c WHERE is_active AND kind <> 'excluded' AND side <> 'income' "
                 "AND NOT EXISTS (SELECT 1 FROM categories k WHERE k.parent_id = c.id AND k.is_active) "
                 "ORDER BY lower(name)"):
             if name not in used:
@@ -246,15 +274,46 @@ def _quick(conn: psycopg.Connection, today: date) -> list[str]:
     return used
 
 
+KIND_ORDER = {"work": 0, "spending": 1, "savings": 2, "other": 3, "investment": 4}
+
+
+def folder_of(a) -> str | None:
+    """Investment accounts sit in an "Investments" folder unless the user put them in another one."""
+    return a.group_name or ("Investments" if a.kind == "investment" else None)
+
+
+def _value_accounts(conn: psycopg.Connection, accounts: list, today: date) -> bool:
+    """Fills each account's euro value for totals (dollars × today's rate, coins × live price) and the coins'
+    value in their own currency. Returns False when something couldn't be valued (the total is then "≈")."""
+    complete = True
+    in_eur = coins_service.coin_values(accounts, "EUR")
+    in_usd = coins_service.coin_values(accounts, "USD") if any(a.currency == "USD" for a in accounts) else {}
+    rate = None
+    if any(a.unit == "USD" for a in accounts):
+        rate, exact = fx.rate_now(conn, today, "USD", "EUR")
+        complete = complete and exact
+    for a in accounts:
+        if a.unit == "USD":
+            a.balance_eur = (a.balance * rate).quantize(CENT, ROUND_HALF_UP) if rate is not None else None
+            complete = complete and rate is not None
+        elif a.unit not in CURRENCIES:
+            a.value_eur = in_eur.get(a.name)
+            a.value = (in_usd if a.currency == "USD" else in_eur).get(a.name)
+            if a.balance_units and a.value_eur is None:
+                complete = False
+    return complete
+
+
 def _account_groups(accounts: list) -> list[AccountGroup]:
+    """Folders with their totals (coins at live price). Folders come after the single accounts in the app."""
     groups: dict[str, AccountGroup] = {}
     for a in accounts:
-        if a.group_name:
-            g = groups.setdefault(a.group_name, AccountGroup(name=a.group_name, total_eur=ZERO, accounts=[]))
+        name = folder_of(a)
+        if name:
+            g = groups.setdefault(name, AccountGroup(name=name, total_eur=ZERO, accounts=[]))
             g.accounts.append(a.name)
-            if a.unit == "EUR" and a.balance_eur is not None:
-                g.total_eur += a.balance_eur
-    return sorted(groups.values(), key=lambda g: g.name.lower())
+            g.total_eur += (a.balance_eur if a.unit in CURRENCIES else a.value_eur) or ZERO
+    return sorted(groups.values(), key=lambda g: (g.name != "Investments", g.name.lower()))
 
 
 def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: str | None = None,
@@ -286,13 +345,22 @@ def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: 
         category_id = row[0]
     transactions, has_more = _rows(conn, start, end, acc, limit, text, category_id)
     accounts = list_accounts(conn)
+    complete = _value_accounts(conn, accounts, today)
+    accounts.sort(key=lambda a: (KIND_ORDER.get(a.kind, 3), a.sort_order, a.name.lower()))   # work, main, savings…
+    total = sum(((a.balance_eur if a.unit in CURRENCIES else a.value_eur) or ZERO for a in accounts), ZERO)
+    for a in accounts:                       # where the money is, in % of all of it
+        here = (a.balance_eur if a.unit in CURRENCIES else a.value_eur) or ZERO
+        a.share_pct = int((here / total * 100).quantize(Decimal("1"), ROUND_HALF_UP)) if total > 0 else 0
+    folders = _account_groups(accounts)
+    for g in folders:
+        g.share_pct = int((g.total_eur / total * 100).quantize(Decimal("1"), ROUND_HALF_UP)) if total > 0 else 0
     safe = _safe_to_spend(conn, tz, now, accounts, acc)
     days = _per_day(conn, start, end, acc, month=False)
     _mark_days(conn, days, safe, accounts, start, end)
 
     return DashboardOut(
         today=today, date_from=start, date_to=end, account=acc_name,
-        hero=_hero(conn, accounts, acc, acc_name), safe_to_spend=safe,
+        hero=_hero(conn, accounts, acc, acc_name, total), safe_to_spend=safe,
         spending_eur=spending, income_eur=income,
         prev_from=prev[0] if prev else None, prev_to=prev[1] if prev else None,
         prev_spending_eur=prev_spending, prev_income_eur=prev_income,
@@ -301,5 +369,7 @@ def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: 
         spending_groups=_groups(conn, "v_spending", start, end, prev, acc),
         income_groups=_groups(conn, "v_income", start, end, prev, acc),
         transactions=transactions, has_more=has_more, quick_categories=_quick(conn, today),
-        accounts=accounts, account_groups=_account_groups(accounts), categories=build_context(fetch_categories(conn), tz, now).categories,
+        accounts=accounts, account_groups=folders, total_eur=total, total_complete=complete,
+        currency=next((a.currency for a in accounts if a.id == acc), "EUR") if acc is not None else "EUR",
+        categories=build_context(fetch_categories(conn), tz, now).categories,
     )

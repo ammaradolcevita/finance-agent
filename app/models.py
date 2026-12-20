@@ -34,6 +34,14 @@ class TransactionIn(BaseModel):
     amount_eur: Decimal | None = Money(
         "Euros, positive. Not needed for revaluation (give new_value_eur). Opening may be any amount.",
         default=None)
+    amount: Decimal | None = Money(
+        "The amount as the user said it, in `currency` (default: the account's own currency). Use this OR "
+        "amount_eur. Positive; the type gives the direction.", default=None)
+    currency: Literal["EUR", "USD"] | None = Field(
+        None, description="Currency of `amount` (e.g. USD for a dollar payment from a euro card; the server "
+                          "converts at that day's ECB rate and keeps the dollars on the record)")
+    to_amount: Decimal | None = Money("Transfers between currencies: what arrived, in the receiving account's "
+                                      "currency, if the user knows it (includes bank fees)", default=None)
     date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$",
                              description="YYYY-MM-DD in the user's time zone; omit for 'now'")
     time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$", description="HH:MM; a date without time = 12:00")
@@ -64,6 +72,8 @@ class CategoryOut(BaseModel):
     description: str | None = None
     aliases: list[str] = Field(default_factory=list)
     icon: str | None = Field(None, description="Emoji or 'logo:<shop>'; empty = picked from the name")
+    side: str = Field("expense", description="expense | income | both: expenses and refunds use expense "
+                                             "categories, income uses income categories; both = e.g. loans")
 
 
 class AccountOut(BaseModel):
@@ -80,6 +90,13 @@ class AccountOut(BaseModel):
     group_name: str | None = Field(None, description="The group (folder) the account sits in, if any")
     sort_order: int = 0
     daily_plan_eur: Decimal | None = Field(None, description="The user's own 'safe to spend per day' plan")
+    kind: str = Field("other", description="spending | savings | work | investment | other: decides the account's "
+                                           "app screens")
+    currency: str = Field("EUR", description="EUR or USD: the account's money (coin accounts: valued in it)")
+    balance: Decimal | None = Field(None, description="Balance in the account's own currency (coins: money put in)")
+    value_eur: Decimal | None = Field(None, description="Coin accounts in the app: coins × live price, if known")
+    share_pct: int | None = Field(None, description="In the app: this account's share of all money, in %")
+    value: Decimal | None = Field(None, description="Coin accounts in the app: value now in the account's currency")
 
 
 class ContextOut(BaseModel):
@@ -257,6 +274,9 @@ class BalanceOut(BaseModel):
     balance_eur: Decimal | None = Field(None, description="EUR accounts: balance at the end of that day")
     units: Decimal | None = Field(None, description="Coin accounts: coins held at the end of that day")
     net_invested_eur: Decimal | None = Field(None, description="Coin accounts: euros put in minus taken out")
+    value_eur: Decimal | None = Field(None, description="Coin accounts, today only: coins × live price")
+    balance: Decimal | None = Field(None, description="Money accounts: balance in the account's own currency")
+    currency: str = "EUR"
     note: str | None = None
 
 
@@ -297,6 +317,8 @@ class Hero(BaseModel):
     balance_eur: Decimal | None = None
     accounts_count: int
     coins: list[CoinHolding] = Field(default_factory=list)
+    currency: str = "EUR"
+    coins_value_eur: Decimal | None = Field(None, description="Coins at live prices (already in balance_eur)")
 
 
 class SafeToSpend(BaseModel):
@@ -311,6 +333,8 @@ class SafeToSpend(BaseModel):
     left_today_eur: Decimal = Field(description="per_day − spent today (0 when above)")
     on_track: bool
     days_of_data: int
+    planned_left_eur: Decimal = Field(Decimal("0"), description="Planned payments still due this month on this "
+                                                                  "account; kept aside before the daily plan")
 
 
 class TxRow(BaseModel):
@@ -337,8 +361,9 @@ class TxRow(BaseModel):
 
 class AccountGroup(BaseModel):
     name: str
-    total_eur: Decimal = Field(description="Sum of the euro accounts in the group")
+    total_eur: Decimal = Field(description="Sum of the accounts in the group (coins at live price, if known)")
     accounts: list[str]
+    share_pct: int = 0
 
 
 class DashboardOut(BaseModel):
@@ -365,11 +390,14 @@ class DashboardOut(BaseModel):
     quick_categories: list[str] = Field(description="Most used spending categories lately, for one-tap adding")
     accounts: list[AccountOut]
     account_groups: list[AccountGroup] = Field(default_factory=list, description="Folders of accounts, A–Z")
+    total_eur: Decimal = Field(Decimal("0"), description="All money: euro balances + coins at live price")
+    total_complete: bool = Field(True, description="False when a coin price or a USD rate was missing (≈ total)")
+    currency: str = Field("EUR", description="Money fields of this answer: the chosen account's currency, else EUR")
     categories: list[CategoryOut]
 
 
 class OpenAppOut(BaseModel):
-    view: Literal["transactions", "report", "accounts", "add"]
+    view: Literal["transactions", "report", "accounts", "add", "calendar"]
     date_from: date
     date_to: date
     message: str
@@ -384,3 +412,115 @@ class OverviewOut(BaseModel):
     spending_eur: Decimal = Field(description="Spending in the period (refunds subtracted, loans excluded)")
     checks: list[str] = Field(default_factory=list, description="Self-checks that passed")
     warnings: list[str] = Field(default_factory=list)
+
+
+# --- Plans, goals, work, investments (UI v4) -------------------------------------------------------------
+
+class PlanOut(BaseModel):
+    id: int
+    title: str
+    amount_eur: Decimal
+    account: str
+    category: str | None = None
+    due_date: date = Field(description="The next date it is due")
+    repeat: str = Field(description="once | monthly | yearly")
+    days_left: int = Field(description="Days until due (negative = overdue)")
+    note: str | None = None
+    last_paid_on: date | None = None
+
+
+class PlansOut(BaseModel):
+    today: date
+    plans: list[PlanOut] = Field(description="Active planned payments, soonest first")
+    this_month_left_eur: Decimal = Field(description="Still to pay this month (incl. overdue)")
+    next_month_eur: Decimal = Field(description="Due next month (monthly ones counted again)")
+
+
+class PlanChangeOut(BaseModel):
+    plan: PlanOut | None = None
+    message: str
+
+
+class GoalOut(BaseModel):
+    id: int
+    account: str
+    month: date
+    type: str = Field(description="avoid | limit | no_spend | profit")
+    title: str
+    emoji: str | None = None
+    category: str | None = None
+    target_eur: Decimal | None = None
+    target_pct: Decimal | None = None
+    target_days: int | None = None
+    progress_eur: Decimal | None = Field(None, description="limit: spent so far; profit: result so far")
+    target_amount_eur: Decimal | None = Field(None, description="profit in %: the euro amount it means")
+    pct: int = Field(description="0–100+ towards the target (limit: share of the cap used)")
+    done: bool = Field(description="Reached: profit and no-spend targets, avoid's aim in days, limit kept so far")
+    held_days: list[date] = Field(default_factory=list, description="avoid: the ticked days (went without it)")
+    streak: int = 0
+    best_streak: int = 0
+    days_counted: int = Field(0, description="no_spend: days without spending so far")
+    per_day_left_eur: Decimal | None = Field(None, description="limit: what's left per remaining day")
+
+
+class GoalMonth(BaseModel):
+    month: date
+    total: int
+    done: int
+
+
+class GoalsOut(BaseModel):
+    account: str
+    currency: str = Field("EUR", description="Money fields of the goals are in the account's currency")
+    month: date
+    today: date
+    goals: list[GoalOut]
+    history: list[GoalMonth] = Field(default_factory=list, description="Earlier months with goals")
+
+
+class GoalChangeOut(BaseModel):
+    goal: GoalOut | None = None
+    message: str
+
+
+class WorkMonth(BaseModel):
+    month: date
+    result_eur: Decimal
+    target_eur: Decimal | None = None
+
+
+class WorkOut(BaseModel):
+    account: str
+    currency: str = Field("EUR", description="Money fields are in the account's currency")
+    date_from: date
+    date_to: date
+    result_eur: Decimal = Field(description="Profit in the period: income − losses (+ value updates)")
+    profit_days: int
+    loss_days: int
+    best_day: DayTotal | None = None
+    worst_day: DayTotal | None = None
+    avg_per_active_day_eur: Decimal | None = None
+    months: list[WorkMonth] = Field(description="Last 12 months, oldest first")
+    goal: GoalOut | None = Field(None, description="This month's profit goal, if set")
+
+
+class PricePoint(BaseModel):
+    day: date
+    value_eur: Decimal
+    invested_eur: Decimal
+
+
+class InvestmentOut(BaseModel):
+    account: str
+    unit: str
+    units: Decimal
+    price_eur: Decimal | None = None
+    value_eur: Decimal | None = None
+    invested_eur: Decimal = Field(description="Money put in minus taken out, in `currency`")
+    gain_eur: Decimal | None = None
+    gain_pct: Decimal | None = None
+    range: str
+    series: list[PricePoint] = Field(default_factory=list)
+    notes: str | None = None
+    price_note: str | None = Field(None, description="Why there is no live price, if there isn't")
+    currency: str = Field("USD", description="All money fields of this answer are in this currency")

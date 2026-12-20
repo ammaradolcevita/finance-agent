@@ -12,7 +12,7 @@ from app.services.accounts import list_accounts
 def fetch_categories(conn: psycopg.Connection) -> list[tuple]:
     """Active categories as (id, name, kind, parent name, description, aliases), sorted by name."""
     return conn.execute(
-        "SELECT c.id, c.name, c.kind, p.name, c.description, c.aliases, c.icon "
+        "SELECT c.id, c.name, c.kind, p.name, c.description, c.aliases, c.icon, c.side "
         "FROM categories c LEFT JOIN categories p ON p.id = c.parent_id "
         "WHERE c.is_active ORDER BY lower(c.name)"
     ).fetchall()
@@ -36,7 +36,8 @@ def build_context(category_rows: list[tuple], timezone: ZoneInfo, now: datetime 
                     parent=r[3] if len(r) > 3 else None,
                     description=r[4] if len(r) > 4 else None,
                     aliases=list(r[5] or []) if len(r) > 5 else [],
-                    icon=r[6] if len(r) > 6 else None)
+                    icon=r[6] if len(r) > 6 else None,
+                    side=r[7] if len(r) > 7 else "expense")
         for r in category_rows
     ]
     return ContextOut(today=now.date(), weekday=now.strftime("%A"), timezone=timezone.key,

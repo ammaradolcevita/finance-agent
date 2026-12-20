@@ -24,6 +24,8 @@ from app.errors import UserError
 from app.models import (FindOut, ItemOut, PreviewOut, SaveOut, TransactionIn, TransactionOut, TxPreview,
                         UpdateOut, VoidOut)
 from app.services.accounts import AccountRow, active_accounts, balance_at, opening_moment
+from app.services import fx
+from app.services.fx import CURRENCIES
 from app.services.dates import check_when, in_words, resolve_when
 from app.services.resolve import Candidate, resolve
 
@@ -41,6 +43,7 @@ class CategoryRow:
     kind: str
     parent_id: int | None
     aliases: tuple[str, ...]
+    side: str = "expense"          # expense | income | both: which records may use it
 
     def candidate(self) -> Candidate:
         return Candidate(self.id, self.name, self.aliases)
@@ -48,8 +51,25 @@ class CategoryRow:
 
 def active_categories(conn: psycopg.Connection) -> list[CategoryRow]:
     rows = conn.execute(
-        "SELECT id, name, kind, parent_id, aliases FROM categories WHERE is_active ORDER BY lower(name)").fetchall()
-    return [CategoryRow(r[0], r[1], r[2], r[3], tuple(r[4] or ())) for r in rows]
+        "SELECT id, name, kind, parent_id, aliases, side FROM categories WHERE is_active ORDER BY lower(name)").fetchall()
+    return [CategoryRow(r[0], r[1], r[2], r[3], tuple(r[4] or ()), r[5]) for r in rows]
+
+
+SIDE_OF_TYPE = {"expense": "expense", "refund": "expense", "income": "income"}   # transfers: any category
+
+
+def side_problem(category: CategoryRow, type_: str, categories: list[CategoryRow]) -> str | None:
+    """An income can't be filed under an expense category (Groceries) and the other way round."""
+    need = SIDE_OF_TYPE.get(type_)
+    if need is None or category.side in (need, "both"):
+        return None
+    fitting = [c.name for c in categories if c.side in (need, "both")][:12]
+    word = "income" if need == "income" else "expense"
+    article = "a" if type_ == "refund" else "an"
+    return (f'"{category.name}" is a category for {category.side}s, not for {article} {type_}. '
+            f"Pick an {word} category"
+            + (f": {', '.join(fitting)}" if fitting else "")
+            + f" — or add one with add_category(side=\"{word}\").")
 
 
 def _check_cents(value: Decimal | None, what: str) -> None:
@@ -118,6 +138,7 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
     if t.category and t.type in ("opening", "revaluation"):
         raise UserError("invalid_category", f"A {t.type} has no category.")
     _check_cents(t.amount_eur, "The amount")
+    _check_cents(t.amount, "The amount")
     _check_cents(t.new_value_eur, "The new value")
 
     # 1. Accounts (the default account is used when none is named).
@@ -145,6 +166,9 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
     category = None
     if t.category:
         category = _pick_category(t.category, categories, notes)
+        problem = category and side_problem(category, t.type, categories)
+        if problem:
+            notes.ask(problem)
     elif t.type in ("expense", "refund"):
         notes.ask("Which category? Use one of the categories from get_context.")
 
@@ -155,7 +179,11 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
         raise UserError("invalid_date", error)
 
     # 4. Amount (a revaluation is calculated from the value the user states).
-    amount, stated, balance_then = t.amount_eur, None, None
+    typed = t.amount if t.amount is not None else t.amount_eur
+    typed_cur = (t.currency or (account.currency if account and t.amount is not None else "EUR")).upper()
+    if account and t.type in ("opening", "revaluation"):
+        typed_cur = account.currency               # an account's own balance is always in its own money
+    amount, stated, balance_then = typed, None, None
     if t.type == "revaluation":
         if account and account.is_coin:
             raise UserError("invalid_type", "Coin accounts are valued as coins × price; no revaluation is needed.")
@@ -202,6 +230,22 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
     elif unit and units is None:
         unit = None
 
+    # 5b. Currencies: the amount in the account's own money, its euro value, and what arrives (transfers).
+    day = when.astimezone(tz).date()
+    acc_cur = account.currency
+    if typed_cur not in ("EUR", "USD"):
+        raise UserError("invalid_currency", "The currency must be EUR or USD.")
+    native = amount if typed_cur == acc_cur else fx.convert(conn, amount, day, typed_cur, acc_cur)
+    euros = native if acc_cur == "EUR" else (amount if typed_cur == "EUR" else fx.convert(conn, native, day, acc_cur, "EUR"))
+    if typed_cur != acc_cur and not coin_accounts and units is None:
+        units, unit = amount, typed_cur             # keep what was really paid, e.g. 12 USD on a euro card
+    arrived = None
+    if t.type == "transfer":
+        to_cur = to_account.currency
+        arrived = (t.to_amount if t.to_amount is not None else amount if to_cur == typed_cur
+                   else native if to_cur == acc_cur else fx.convert(conn, native, day, acc_cur, to_cur))
+        _check_cents(arrived, "The amount that arrived")
+
     # 6. Opening rules, dates before the opening, later revaluations.
     if t.type == "opening":
         if opening_moment(conn, account.id):
@@ -226,7 +270,7 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
         dup = conn.execute(
             "SELECT id FROM transactions WHERE status = 'active' AND account_id = %s AND type = %s "
             "AND amount_eur = %s AND category_id IS NOT DISTINCT FROM %s AND occurred_at::date = %s::date LIMIT 1",
-            (account.id, t.type, amount, category.id if category else None, when)).fetchone()
+            (account.id, t.type, euros, category.id if category else None, when)).fetchone()
         if dup:
             notes.warn(f"Possible duplicate of transaction #{dup[0]} (same amount, category and day).")
 
@@ -241,7 +285,10 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
 
     return {
         "type": t.type,
-        "amount_eur": str(amount),
+        "amount_eur": str(euros),
+        "amount": str(native), "currency": acc_cur,
+        "to_amount": str(arrived) if arrived is not None else None,
+        "to_currency": to_account.currency if to_account else None,
         "occurred_at": when.isoformat(),
         "exact_time": exact,
         "account_id": account.id, "account_name": account.name,
@@ -260,8 +307,13 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
 
 
 def _summary(p: dict, tz: ZoneInfo) -> str:
-    amount = Decimal(p["amount_eur"])
-    head = f"{LABELS[p['type']]} {amount:+.2f} €" if p["type"] == "revaluation" else f"{LABELS[p['type']]} {amount:.2f} €"
+    amount = Decimal(p.get("amount", p["amount_eur"]))
+    sym = {"EUR": "€", "USD": "$"}.get(p.get("currency", "EUR"), p.get("currency", ""))
+    head = f"{LABELS[p['type']]} {amount:+.2f} {sym}" if p["type"] == "revaluation" else f"{LABELS[p['type']]} {amount:.2f} {sym}"
+    if p.get("to_amount") and p.get("to_currency") and p["to_currency"] != p.get("currency"):
+        head += f" → {Decimal(p['to_amount']):.2f} {'€' if p['to_currency'] == 'EUR' else '$'}"
+    elif p.get("currency", "EUR") != "EUR":
+        head += f" (≈ {Decimal(p['amount_eur']):.2f} €)"
     if p["units"]:
         head += f" ({p['units']} {p['unit']})"
     parts = [head, p["account_name"] + (f" → {p['to_account_name']}" if p["to_account_name"] else "")]
@@ -373,10 +425,12 @@ def save_draft(conn: psycopg.Connection, draft_id: str) -> SaveOut:
                                 "Preview the revaluation again.")
         try:
             tid = conn.execute(
-                "INSERT INTO transactions (occurred_at, type, amount_eur, account_id, to_account_id, category_id,"
-                " merchant, note, tags, units, unit, stated_balance_eur, draft_id, source) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
-                (p["occurred_at"], p["type"], p["amount_eur"], p["account_id"], p["to_account_id"],
+                "INSERT INTO transactions (occurred_at, type, amount_eur, amount, to_amount, account_id, to_account_id,"
+                " category_id, merchant, note, tags, units, unit, stated_balance_eur, draft_id, source) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                (p["occurred_at"], p["type"], p["amount_eur"], p.get("amount", p["amount_eur"]),
+                 p.get("to_amount") if "to_amount" in p else (p["amount_eur"] if p["type"] == "transfer" else None),
+                 p["account_id"], p["to_account_id"],
                  p["category_id"], p["merchant"], p["note"], p["tags"], p["units"], p["unit"],
                  p["stated_balance_eur"], draft_id, p["source"])).fetchone()[0]
         except errors.UniqueViolation as e:
@@ -565,13 +619,13 @@ def update_transaction(conn: psycopg.Connection, transaction_id: int, tz: ZoneIn
         "SELECT t.status, t.type, t.amount_eur, t.account_id, t.to_account_id, t.category_id, t.occurred_at,"
         "       t.merchant, t.note, t.tags, t.units, t.unit, a.unit, "
         "       (SELECT count(*) FROM items i WHERE i.transaction_id = t.id),"
-        "       (SELECT COALESCE(sum(i.price_eur), 0) FROM items i WHERE i.transaction_id = t.id) "
+        "       (SELECT COALESCE(sum(i.price_eur), 0) FROM items i WHERE i.transaction_id = t.id), t.amount, t.to_amount "
         "FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE t.id = %s FOR UPDATE OF t",
         (transaction_id,)).fetchone()
     if not row:
         raise UserError("not_found", f"There is no transaction #{transaction_id}.")
     (status, type_, old_amount, old_acc, old_to, old_cat, old_when, old_merchant, old_note, old_tags,
-     old_units, old_unit, acc_unit, item_count, items_total) = row
+     old_units, old_unit, acc_unit, item_count, items_total, old_native, old_to_amount) = row
     if status == "void":
         raise UserError("is_void", "This transaction is voided. Restore it first (void_transaction with undo=true).")
     if type_ == "revaluation":
@@ -582,10 +636,9 @@ def update_transaction(conn: psycopg.Connection, transaction_id: int, tz: ZoneIn
     changes: dict[str, tuple[Any, Any]] = {}   # field → (old, new), for the update and the change log
     warnings: list[str] = []
 
-    if amount_eur is not None and amount_eur != old_amount:
+    if amount_eur is not None and amount_eur != old_native:       # amount_eur = in the account's currency
         if type_ != "opening" and amount_eur <= 0:
             raise UserError("invalid_amount", "Amounts are positive; the type gives the direction.")
-        changes["amount_eur"] = (old_amount, amount_eur)
         if item_count and abs(Decimal(items_total) - amount_eur) > RECEIPT_TOLERANCE:
             warnings.append(f"This receipt's items add up to {Decimal(items_total):.2f} €, which no longer matches "
                             f"the new total {amount_eur:.2f} €.")
@@ -594,6 +647,10 @@ def update_transaction(conn: psycopg.Connection, transaction_id: int, tz: ZoneIn
         if type_ in ("opening",):
             raise UserError("invalid_category", "An opening balance has no category.")
         cat_id, _ = _exact_active(conn, "categories", category)
+        cats = active_categories(conn)
+        problem = side_problem(next(c for c in cats if c.id == cat_id), type_, cats)
+        if problem:
+            raise UserError("wrong_side", problem)
         if cat_id != old_cat:
             changes["category_id"] = (old_cat, cat_id)
 
@@ -614,13 +671,29 @@ def update_transaction(conn: psycopg.Connection, transaction_id: int, tz: ZoneIn
         raise UserError("invalid_transfer", "A transfer must go to a different account.")
     unit_of = dict(conn.execute("SELECT id, unit FROM accounts WHERE id = ANY(%s)",
                                 ([a for a in (new_acc, new_to) if a],)).fetchall())
-    if type_ in ("expense", "income", "refund") and unit_of[new_acc] != "EUR":
+    if type_ in ("expense", "income", "refund") and unit_of[new_acc] not in CURRENCIES:
         raise UserError("invalid_type", "Coin accounts only take transfers and an opening.")
+    cur_of = dict(conn.execute("SELECT id, currency FROM accounts WHERE id = ANY(%s)",
+                               ([a for a in (old_acc, new_acc, old_to, new_to) if a],)).fetchall())
+    if cur_of[new_acc] != cur_of[old_acc] or (new_to and cur_of[new_to] != cur_of[old_to]):
+        raise UserError("currency_change", "The new account has another currency: void this record and record it "
+                                           "again on that account.")
+    if amount_eur is not None and amount_eur != old_native:
+        cur = cur_of[new_acc]
+        changes["amount"] = (old_native, amount_eur)
+        eur = amount_eur if cur == "EUR" else fx.convert(conn, amount_eur, old_when.astimezone(tz).date(), cur, "EUR")
+        if eur != old_amount:
+            changes["amount_eur"] = (old_amount, eur)
+        if type_ == "transfer":
+            to_cur = cur_of[new_to]
+            arrived = amount_eur if to_cur == cur else fx.convert(conn, amount_eur, old_when.astimezone(tz).date(),
+                                                                  cur, to_cur)
+            changes["to_amount"] = (old_to_amount, arrived)
 
     if units is not None and units != old_units:
         if old_unit is None or old_unit == "EUR":
             raise UserError("invalid_units", "This transaction has no coin or foreign amount to change.")
-        if type_ == "transfer" and unit_of[new_acc] != "EUR":       # coins leave this account
+        if type_ == "transfer" and unit_of[new_acc] not in CURRENCIES:       # coins leave this account
             _, held = balance_at(conn, new_acc)
             if units > held + (old_units if new_acc == old_acc else 0):
                 raise UserError("not_enough_coins", "The account doesn't hold that many coins.")
