@@ -31,9 +31,10 @@ ENV_FILE = REPO / os.environ.get("ADMIN_ENV_FILE", ".env")
 APP_ROLE = "finance_app"
 READER = "finance_reader"
 
-APP_TABLES_READ_WRITE = ["accounts", "categories", "transactions", "items", "drafts"]
+APP_TABLES_READ_WRITE = ["accounts", "categories", "transactions", "items", "drafts", "planned_payments", "goals",
+                         "goal_days"]
 READER_VIEWS = ["v_movements", "v_account_balances", "v_spending", "v_income", "v_items",
-                "v_accounts", "v_categories"]
+                "v_accounts", "v_categories", "v_planned_payments", "v_goals"]
 
 
 # --- migrations ---------------------------------------------------------------
@@ -112,6 +113,7 @@ def create_roles() -> None:
         for table in APP_TABLES_READ_WRITE:
             run("GRANT SELECT, INSERT, UPDATE ON {t} TO {app}", t=sql.Identifier(table))
         run("GRANT SELECT, INSERT ON change_log TO {app}")             # history: add only
+        run("GRANT SELECT, INSERT ON fx_rates TO {app}")               # exchange rates: add only
         for view in READER_VIEWS:
             run("GRANT SELECT ON {v} TO {app}", v=sql.Identifier(view))
         run("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {app}")
@@ -190,8 +192,8 @@ def check() -> int:
     with connect() as conn:
         names = {r[0] for r in conn.execute(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")}
-        expected = {"accounts", "categories", "transactions", "items", "drafts", "change_log",
-                    "schema_migrations", *READER_VIEWS}
+        expected = {"accounts", "categories", "transactions", "items", "drafts", "change_log", "planned_payments", "goals", "goal_days",
+                    "fx_rates", "schema_migrations", *READER_VIEWS}
         missing = expected - names
         results.append((f"all tables and views exist ({len(expected)})", not missing))
         count = conn.execute("SELECT count(*) FROM categories").fetchone()[0]
