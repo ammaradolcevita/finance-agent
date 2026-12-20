@@ -151,3 +151,84 @@ def test_no_price_service_no_crash(world):
                     tz=AMS, now=now)
     inv = coins.investment(conn, AMS, now, "Test Coin B")
     assert inv.value_eur is None and "can't be reached" in inv.price_note
+
+
+def _coin_with_old_buys(conn, now):
+    """A coin account (no opening) with buys in two different months: March and June 2026."""
+    acc.add_account(conn, name="Test Coin C", description=None, unit="ETH", currency="EUR", opening_amount_eur=None,
+                    opening_units=None, opening_date=None, opening_time=None, default_for=None, price_ref=None,
+                    tz=AMS, now=now)
+    record(conn, now, T(type="transfer", amount=D("200"), account="Test Card", to_account="Test Coin C",
+                        units=D("5"), unit="ETH", date="2026-03-10", note="first buy"),
+           T(type="transfer", amount=D("100"), account="Test Card", to_account="Test Coin C",
+             units=D("2.5"), unit="ETH", date="2026-06-12"))
+
+
+def test_coin_account_lists_every_buy_whatever_the_period(world):
+    conn, now = world
+    _coin_with_old_buys(conn, now)
+    inv = coins.investment(conn, AMS, now, "Test Coin C")
+    assert [(t.day, t.units, t.amount_eur, t.sign) for t in inv.trades] == [
+        (date(2026, 6, 12), D("2.5"), D("100.00"), "+"), (date(2026, 3, 10), D("5"), D("200.00"), "+")]
+    assert inv.units == D("7.5") and inv.invested_eur == D("300.00")
+    assert "can't be reached" in inv.price_note            # offline: no price, but the buys are still there
+
+
+def test_backup_price_service_when_coingecko_fails(world, monkeypatch):
+    conn, now = world
+    _coin_with_old_buys(conn, now)
+
+    def fake(url):
+        if "coingecko" in url:
+            raise OSError("rate limited")
+        assert url == "https://api.coinbase.com/v2/prices/ETH-EUR/spot"
+        return {"data": {"amount": "40.00", "base": "ETH", "currency": "EUR"}}
+    monkeypatch.setattr(coins, "_get_json", fake)
+    inv = coins.investment(conn, AMS, now, "Test Coin C")
+    assert (inv.price_eur, inv.value_eur, inv.gain_eur) == (D("40.00"), D("300.00"), D("0.00"))
+    assert "history" in inv.price_note and len(inv.trades) == 2      # value shown, only the chart is short
+
+
+def _fake_prices(monkeypatch, price=40):
+    """Price today and a daily history for every day of 2026 (made-up numbers)."""
+    import datetime as dt
+
+    def fake(url):
+        if "simple/price" in url:
+            return {cid: {"eur": price, "usd": price} for cid in ("ethereum", "solana")}
+        days = [dt.date(2026, 1, 1) + dt.timedelta(days=i) for i in range(166)]
+        return {"prices": [[int(dt.datetime(d.year, d.month, d.day, tzinfo=dt.timezone.utc).timestamp() * 1000), 30]
+                           for d in days]}
+    monkeypatch.setattr(coins, "_get_json", fake)
+
+
+def test_chart_all_time_starts_at_the_first_buy_and_custom_dates_work(world, monkeypatch):
+    conn, now = world
+    _coin_with_old_buys(conn, now)
+    _fake_prices(monkeypatch)
+    inv = coins.investment(conn, AMS, now, "Test Coin C")                       # default: all time
+    assert (inv.range, inv.chart_from, inv.chart_to) == ("all", date(2026, 3, 10), TODAY)
+    assert inv.series[0].day == date(2026, 3, 10) and inv.series[0].invested_eur == D("200")
+    inv = coins.investment(conn, AMS, now, "Test Coin C", "custom", "2026-04-01", "2026-05-31")
+    assert (inv.series[0].day, inv.series[-1].day) == (date(2026, 4, 1), date(2026, 5, 31))
+    assert inv.value_eur == D("300.00")                     # the value is always today's, whatever the chart shows
+    inv = coins.investment(conn, AMS, now, "Test Coin C", "custom", "2026-06-01", "2030-01-01")
+    assert inv.chart_to == TODAY                             # never past today
+    with pytest.raises(UserError):
+        coins.investment(conn, AMS, now, "Test Coin C", "custom", "2026-06-10", "2026-06-01")
+    with pytest.raises(UserError):
+        coins.investment(conn, AMS, now, "Test Coin C", "custom", "10-06-2026", None)
+
+
+def test_any_new_coin_gets_the_same_screen(world, monkeypatch):
+    conn, now = world
+    acc.add_account(conn, name="Test Coin D", description=None, unit="SOL", currency="EUR", opening_amount_eur=None,
+                    opening_units=None, opening_date=None, opening_time=None, default_for=None, price_ref=None,
+                    tz=AMS, now=now)
+    record(conn, now, T(type="transfer", amount=D("90"), account="Test Card", to_account="Test Coin D",
+                        units=D("20"), unit="SOL", date="2026-05-02"))
+    _fake_prices(monkeypatch, price=5)
+    inv = coins.investment(conn, AMS, now, "Test Coin D")
+    assert (inv.units, inv.value_eur, inv.gain_eur, inv.chart_from) == (D("20"), D("100.00"), D("10.00"), date(2026, 5, 2))
+    assert [(t.units, t.amount_eur) for t in inv.trades] == [(D("20"), D("90.00"))]
+    assert {a.name: a.kind for a in acc.list_accounts(conn)}["Test Coin D"] == "investment"

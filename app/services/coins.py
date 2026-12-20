@@ -1,11 +1,14 @@
 """Coin accounts at live prices: coins × price, now and over time.
 
 Prices come from CoinGecko's free public API (no key, no personal data: we only send coin names like "bitcoin").
-Answers are kept in memory for a short time, so opening the app doesn't call the price service every time.
-If the service can't be reached, everything still works: the value just shows as unknown.
+If CoinGecko doesn't answer (it limits busy cloud servers), today's price comes from Coinbase's public price
+instead (also no key, only the coin code). Answers are kept in memory for a short time, so opening
+the app doesn't call the price services every time. If nothing can be reached, everything still works: the value
+just shows as unknown. Failures are logged with the reason only (never amounts or account names).
 """
 
 import json
+import logging
 import re
 import time
 import urllib.request
@@ -27,8 +30,20 @@ COIN_IDS = {   # common coins by code; any other coin works with its CoinGecko i
     "USDC": "usd-coin", "ADA": "cardano", "DOGE": "dogecoin", "TRX": "tron", "AVAX": "avalanche-2",
     "LINK": "chainlink", "DOT": "polkadot", "LTC": "litecoin", "BCH": "bitcoin-cash", "XLM": "stellar",
     "ATOM": "cosmos", "POL": "polygon-ecosystem-token", "MATIC": "matic-network", "UNI": "uniswap"}
+SYMBOL_OF = {cid: code for code, cid in COIN_IDS.items()}   # for the backup price service, which uses codes
+FALLBACK_SPOT = "https://api.coinbase.com/v2/prices/{symbol}-{currency}/spot"
 ID_RE = re.compile(r"^[a-z0-9-]{2,60}$")
+log = logging.getLogger("finance_agent")
+
+
+def _why(e: Exception) -> str:
+    """A short, data-free reason for the log: 'HTTP 429', 'TimeoutError'…"""
+    code = getattr(e, "code", None)
+    return f"HTTP {code}" if isinstance(code, int) else type(e).__name__
+
+
 RANGES = {"1m": 30, "3m": 90, "1y": 365}
+MAX_HISTORY_DAYS = 365          # the free CoinGecko API gives at most one year of daily prices
 CENT = Decimal("0.01")
 _cache: dict[str, tuple[float, object]] = {}
 
@@ -60,10 +75,31 @@ def prices_now(ids: list[str], currency: str = "EUR") -> dict[str, Decimal]:
     ids = sorted({i for i in ids if ID_RE.match(i)})
     if not ids:
         return {}
-    data = _cached("now:" + ",".join(ids), NOW_TTL_S,
-                   lambda: _get_json(f"{API}/simple/price?ids={','.join(ids)}&vs_currencies=eur,usd"))
     c = currency.lower()
-    return {i: Decimal(str(v[c])) for i, v in dict(data).items() if isinstance(v, dict) and c in v}
+    try:
+        data = _cached("now:" + ",".join(ids), NOW_TTL_S,
+                       lambda: _get_json(f"{API}/simple/price?ids={','.join(ids)}&vs_currencies=eur,usd"))
+        return {i: Decimal(str(v[c])) for i, v in dict(data).items() if isinstance(v, dict) and c in v}
+    except Exception as e:
+        log.warning("coin prices: CoinGecko failed (%s); trying the backup service", _why(e))
+        backup = {i: p for i in ids if (p := _backup_spot(i, currency)) is not None}
+        if not backup:
+            raise
+        return backup
+
+
+def _backup_spot(cid: str, currency: str) -> Decimal | None:
+    """Today's price from Coinbase's public spot price (no key). None if the coin or service isn't available."""
+    symbol = SYMBOL_OF.get(cid)
+    if not symbol or currency.upper() not in ("EUR", "USD"):
+        return None
+    try:
+        data = _cached(f"spot:{symbol}:{currency.upper()}", NOW_TTL_S, lambda: _get_json(
+            FALLBACK_SPOT.format(symbol=symbol, currency=currency.upper())))
+        return Decimal(str(dict(data)["data"]["amount"]))
+    except Exception as e:
+        log.warning("coin prices: backup service failed too (%s)", _why(e))
+        return None
 
 
 def price_history(cid: str, days: int, currency: str = "EUR") -> dict[date, Decimal]:
@@ -90,7 +126,26 @@ def coin_values(accounts: list, currency: str = "EUR") -> dict[str, Decimal]:
     return {a.name: (Decimal(a.balance_units or 0) * prices[c]).quantize(CENT) for a, c in coins if c in prices}
 
 
-def investment(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, account: str, range_: str = "3m") -> InvestmentOut:
+def chart_period(range_: str, date_from: str | None, date_to: str | None, today: date,
+                 first_move: date) -> tuple[date, date]:
+    """The days the chart covers: 1m / 3m / 1y back from today, "all" = from the first purchase, or "custom"
+    (date_from–date_to, YYYY-MM-DD; the end never goes past today)."""
+    if range_ == "all":
+        return min(first_move, today), today
+    if range_ == "custom":
+        try:
+            first = date.fromisoformat(date_from) if date_from else first_move
+            last = min(date.fromisoformat(date_to), today) if date_to else today
+        except ValueError as e:
+            raise UserError("invalid_date", "Dates must be YYYY-MM-DD.") from e
+        if first > last:
+            raise UserError("invalid_period", "The start date is after the end date.")
+        return first, last
+    return today - timedelta(days=RANGES.get(range_, 90)), today
+
+
+def investment(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, account: str, range_: str = "all",
+               date_from: str | None = None, date_to: str | None = None) -> InvestmentOut:
     row = conn.execute(
         "SELECT a.id, a.name, a.unit, a.price_ref, a.notes, b.balance_units, b.balance, b.ledger_start, a.currency "
         "FROM accounts a JOIN v_account_balances b ON b.account_id = a.id WHERE lower(a.name) = lower(%s)",
@@ -99,11 +154,14 @@ def investment(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, account: s
         raise UserError("unknown_account", f'No account called "{account}".')
     aid, name, unit, ref, notes, units, invested, start, currency = row      # invested: in the account's currency
     units, invested = Decimal(units or 0), Decimal(invested or 0)
-    range_ = range_ if range_ in RANGES else "3m"
+    range_ = range_ if range_ in (*RANGES, "all", "custom") else "all"
     out = InvestmentOut(account=name, unit=unit, units=units, invested_eur=invested, range=range_, notes=notes,
                         currency=currency)
+    # Every purchase and sale of this account, from the very first (not limited to the period picked elsewhere).
+    from app.services.dashboard import _rows                     # here, not at the top: dashboard imports coins
+    out.trades, _ = _rows(conn, date(2000, 1, 1), now.astimezone(tz).date(), aid, 500)
     if unit in ("EUR", "USD"):
-        out.price_note = "This is a euro account; coin prices are for coin accounts."
+        out.price_note = "This is a money account; coin prices are for coin accounts."
         return out
     cid = coin_id(unit, ref)
     if not cid:
@@ -111,9 +169,8 @@ def investment(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, account: s
         return out
     try:
         price = prices_now([cid], currency).get(cid)
-        history = price_history(cid, RANGES[range_], currency)
     except Exception:
-        out.price_note = "The price service can't be reached right now."
+        out.price_note = "The price service can't be reached right now. Coins and purchases are shown below."
         return out
     if price is None:
         out.price_note = f"The price service doesn't know '{cid}'."
@@ -126,14 +183,24 @@ def investment(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, account: s
 
     # Coins and euros put in at the end of each day (rows before the opening are already in the opening).
     today = now.astimezone(tz).date()
-    first = today - timedelta(days=RANGES[range_])
     moves = conn.execute(
         "SELECT occurred_at::date, sum(units), sum(amount) FROM v_movements WHERE account_id = %s "
         "AND (%s::timestamptz IS NULL OR occurred_at >= %s) GROUP BY 1 ORDER BY 1", (aid, start, start)).fetchall()
+    first, last = chart_period(range_, date_from, date_to, today, moves[0][0] if moves else today)
+    out.chart_from, out.chart_to = first, last
+    days_back = (today - first).days + 1
+    if days_back > MAX_HISTORY_DAYS:
+        out.price_note = f"The free price service only has the last {MAX_HISTORY_DAYS} days; older days aren't drawn."
+    try:
+        history = price_history(cid, min(days_back, MAX_HISTORY_DAYS), currency)
+    except Exception as e:
+        log.warning("coin prices: history failed (%s)", _why(e))
+        history = {}
+        out.price_note = "Today's value is shown; the price history can't be loaded right now, so the chart is short."
     held, put_in, i = Decimal(0), Decimal(0), 0
     series = []
     day = first
-    while day <= today:
+    while day <= last:
         while i < len(moves) and moves[i][0] <= day:
             held += Decimal(moves[i][1] or 0)
             put_in += Decimal(moves[i][2] or 0)

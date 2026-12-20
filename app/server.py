@@ -173,10 +173,12 @@ def app_work(account: str, date_from: str | None = None, date_to: str | None = N
 @apps.tool(resource_uri=APP_URI, visibility=["app"],
            annotations=ToolAnnotations(title="App investment", read_only_hint=True))
 @logged_tool
-def app_investment(account: str, range: Literal["1m", "3m", "1y"] = "3m") -> InvestmentOut:
-    """A coin account for the app: coins, live price, value, gain, value over time and its notes."""
+def app_investment(account: str, range: Literal["1m", "3m", "1y", "all", "custom"] = "all",
+                   date_from: str | None = None, date_to: str | None = None) -> InvestmentOut:
+    """A coin account for the app: coins, live price, value, gain, every purchase and sale, value over time and
+    its notes. range: 1m / 3m / 1y back from today, all = from the first purchase, custom = date_from–date_to."""
     with db.tx() as conn:
-        return coins_service.investment(conn, settings().timezone, _now(), account, range)
+        return coins_service.investment(conn, settings().timezone, _now(), account, range, date_from, date_to)
 
 
 mcp = MCPServer(name="finance-agent", instructions=SERVER_INSTRUCTIONS, extensions=[apps])

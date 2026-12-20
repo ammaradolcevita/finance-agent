@@ -13,6 +13,7 @@
 -->
 <style>
 :root {   /* Espresso (UI v2.2): warm cream page, white-cream cards, a dark coffee balance card */
+  --acct-spend-bg: #e6e6ea; --acct-spend-fg: #3b3b42;   /* main account icon: light grey, dark grey letter */
   --bg: #f5f0e9; --surface: #fffdf9; --surface-2: #f1eae0; --line: #eee6da;
   --text: #2e261f; --muted: #76695c; --faint: #b3a797;
   --accent: #e3b25b; --accent-ink: #3a2a0e; --accent-text: #8a5a14;
@@ -26,6 +27,7 @@
   color-scheme: light;
 }
 :root[data-theme="dark"] {   /* dark keeps the original v2 look: neutral greys, gold accent */
+  --acct-spend-bg: #4a4a52; --acct-spend-fg: #ececf0;
   --bg: #111113; --surface: #1c1c1e; --surface-2: #26262a; --line: #2c2c30;
   --text: #f2f2f3; --muted: #98989f; --faint: #5f5f66;
   --accent: #f5bd5b; --accent-ink: #231a05; --accent-text: #f5bd5b;
@@ -127,6 +129,10 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .amt { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .amt.income, .amt.refund { color: var(--inc); }
 .amt.transfer, .amt.neutral { color: var(--muted); font-weight: 500; }
+.buy-mark { font-size: 10px; fill: var(--muted); font-weight: 600; }
+.amt.stack { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.amt.stack .coins { color: var(--text); }
+.amt.stack .paid { color: var(--inc); font-size: 13px; font-weight: 600; }
 .more { display: block; margin: 14px auto 0; color: var(--accent-text); font-weight: 600; padding: 10px 16px; }
 .empty { text-align: center; padding: 30px 16px 16px; }
 .empty .e { font-size: 32px; }
@@ -153,6 +159,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .chart { padding: 14px 10px 8px; margin-top: 12px; }
 .chart .head { display: flex; justify-content: space-between; padding: 0 6px 6px; font-size: 13px; color: var(--muted); }
 .chart .head b { color: var(--text); font-weight: 600; }
+.tip-vals { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
 svg.bars { width: 100%; height: 150px; display: block; }
 svg.bars text { fill: var(--muted); font-size: 11px; font-family: var(--font); }
 svg.bars .grid { stroke: var(--line); stroke-dasharray: 3 4; }
@@ -512,7 +519,7 @@ function buildColors(d) {
   colorMap.clear();
   d.categories.filter(c => !c.parent).forEach((c, i) => colorMap.set(c.name, PALETTE[i % PALETTE.length]));
   for (const c of d.categories) if (c.parent) colorMap.set(c.name, colorMap.get(c.parent));
-  d.accounts.forEach((a, i) => colorMap.set("acct:" + a.name, PALETTE[(i + 5) % PALETTE.length]));
+  d.accounts.forEach((a, i) => colorMap.set("acct:" + a.name, (KIND_ICON[a.kind] && KIND_ICON[a.kind].chart) || PALETTE[(i + 5) % PALETTE.length]));
   catIcons.clear();
   for (const c of d.categories) if (c.icon) catIcons.set(c.name, c.icon);
 }
@@ -537,9 +544,21 @@ function icon(name, kind, size, place) {
   const c = colorFor(name), e = emojiFor(name);
   return `<span class="ic" style="${st}background:color-mix(in srgb, ${c} 16%, transparent);${e ? "" : `color:${c}`}">${e || esc((String(name || "?").trim()[0] || "?").toUpperCase())}</span>`;
 }
+/* Account icons by account TYPE (never by bank name: the code is public). Main account: dark grey letter on light
+   grey; savings: calm dark orange; work: solid dark blue. Other types keep their palette colour. */
+const KIND_ICON = {
+  spending: { bg: "var(--acct-spend-bg)", fg: "var(--acct-spend-fg)", chart: "#6b6b74" },
+  savings: { bg: "#c2571a", fg: "#ffffff", chart: "#c2571a" },
+  work: { bg: "#1f3a5f", fg: "#ffffff", chart: "#1f3a5f" },
+};
 function acctIcon(name, size) {
-  const c = colorFor("acct:" + name), st = size ? `width:${size}px;height:${size}px;font-size:${Math.round(size / 2)}px;border-radius:${Math.round(size / 3.6)}px;` : "";
-  return `<span class="ic" style="${st}background:color-mix(in srgb, ${c} 16%, transparent);color:${c}">${esc((String(name || "?").trim()[0] || "?").toUpperCase())}</span>`;
+  const a = S.data && S.data.accounts && S.data.accounts.find(x => x.name === name);
+  const k = a && KIND_ICON[a.kind];
+  const st = size ? `width:${size}px;height:${size}px;font-size:${Math.round(size / 2)}px;border-radius:${Math.round(size / 3.6)}px;` : "";
+  const letter = esc((String(name || "?").trim()[0] || "?").toUpperCase());
+  if (k) return `<span class="ic" style="${st}background:${k.bg};color:${k.fg};font-weight:700">${letter}</span>`;
+  const c = colorFor("acct:" + name);
+  return `<span class="ic" style="${st}background:color-mix(in srgb, ${c} 16%, transparent);color:${c}">${letter}</span>`;
 }
 const SVG = {
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
@@ -560,7 +579,7 @@ const S = {
   from: null, to: null, preset: "month", account: "", limit: 150,
   insight: "spending", openCat: null, bar: null,
   x: { key: null, data: null, error: null },   // data of the current tab (plans, goals, work, investment)
-  planFilter: "month", goalMonth: null, range: "3m", editNotes: false,
+  planFilter: "month", goalMonth: null, range: "all", invFrom: "", invTo: "", editNotes: false,
   screen: null,   // null = main | {kind: "accounts"|"period"|"search"|"form"|"detail"|"acct-form"|"confirm"|"ask"}
   toast: null,
 };
@@ -624,7 +643,7 @@ function extraSpec() {
   const k = currentKind(), a = S.account;
   if (!a) return null;
   if (S.view === "notes") return { tool: "list_notes", args: { account: a } };
-  if (k === "investment" && S.view === "home") return { tool: "app_investment", args: { account: a, range: S.range } };
+  if (k === "investment" && S.view === "home") return { tool: "app_investment", args: S.range === "custom" ? { account: a, range: "custom", date_from: S.invFrom, date_to: S.invTo } : { account: a, range: "all" } };
   if (k === "work" && (S.view === "home" || S.view === "insights")) return { tool: "app_work", args: { account: a, date_from: S.from, date_to: S.to } };
   if (S.view === "plans") return { tool: "list_planned_payments", args: { account: a } };
   if (S.view === "goals") return { tool: "list_goals", args: S.goalMonth ? { account: a, month: S.goalMonth } : { account: a } };
@@ -768,8 +787,12 @@ function rowView(t) {
   let title = t.category || TYPE_LABEL[t.type];
   const sub = [];
   if (t.type === "transfer") title = `${t.account} → ${t.to_account}`;
-  if (t.type === "transfer" && t.unit && S.account && (S.account === t.to_account || S.account === t.account) && currentKind() === "investment")
-    { title = S.account === t.to_account ? "Buy" : "Sell"; sub.push(S.account === t.to_account ? "from " + t.account : "to " + t.to_account); }
+  let trade = null;   // a coin buy / sell / starting balance on a coin account: coins on top, money below
+  if (t.type === "transfer" && t.unit && S.account && (S.account === t.to_account || S.account === t.account) && currentKind() === "investment") {
+    trade = S.account === t.to_account ? "buy" : "sell";
+    title = trade === "buy" ? "Buy" : "Sell"; sub.push(trade === "buy" ? "from " + t.account : "to " + t.to_account);
+  }
+  if (t.type === "opening" && t.unit && currentKind() === "investment") trade = "opening";
   if (t.type === "opening") title = `Starting balance · ${t.account}`;
   if (t.type === "revaluation") title = `Value update · ${t.account}`;
   if (t.merchant && t.merchant.toLowerCase() !== String(t.category || "").toLowerCase()) sub.push(t.merchant);
@@ -777,6 +800,13 @@ function rowView(t) {
   if (t.items_count) sub.push(`${t.items_count} items`);
   if (!t.counts && (t.type === "expense" || t.type === "income")) sub.push("not counted");
   const kind = t.type === "transfer" || t.type === "opening" || t.type === "revaluation" ? t.type : null;
+  if (trade) {   // coins on top; below them, in green, the money paid or received
+    const coinSign = trade === "sell" ? MINUS : "+";
+    const label = trade === "sell" ? "Received" : "Invested";
+    return { title, sub: sub.join(" · "), kind, stack: true,
+             amount: `<span class="coins">${esc(coinSign + " " + t.units + " " + t.unit)}</span>`
+                   + `<span class="paid">${label} ${esc(money(t.amount_eur))}</span>` };
+  }
   const units = t.units && t.unit ? ` <span class="muted" style="font-weight:500">${esc(t.units)} ${esc(t.unit)}</span>` : "";
   return { title, sub: sub.join(" · "), kind, amount: esc(money(t.amount_eur, t.sign)) + units };
 }
@@ -785,7 +815,7 @@ function rowHtml(t) {
   return `<button class="row ${t.tone === "income" ? "income" : ""}" data-tx="${t.id}">
     ${icon(t.category, v.kind, 0, t.merchant)}
     <span class="mid"><div class="title">${esc(v.title)}</div>${v.sub ? `<div class="sub">${esc(v.sub)}</div>` : ""}</span>
-    <span class="amt ${t.tone}">${v.amount}</span></button>`;
+    <span class="amt ${v.stack ? "stack" : t.tone}">${v.amount}</span></button>`;
 }
 
 function barsSvg(d) {
@@ -1287,6 +1317,14 @@ function renderWorkInsights(d) {
 
 /* --- investment: Home --- */
 let LINE = null;
+/* The chart's label for one day: the coins' value that day in orange (+ gain), and in grey below it what had
+   been put in by then ("Originally invested"). */
+function lineTip(p, weekday) {
+  const gain = parseFloat(p.value_eur) - parseFloat(p.invested_eur);
+  const when = fmt(p.day, weekday ? { weekday: "short", day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" });
+  return `<span>${esc(when)}</span><span class="tip-vals"><b class="num" style="color:var(--accent)">${esc(money(p.value_eur))} <small class="${gain >= 0 ? "in" : "out"}" style="font-weight:600">${esc(money(String(gain), gain >= 0 ? "+" : MINUS))}</small></b>`
+       + `<small class="muted num">Originally invested ${esc(money(p.invested_eur))}</small></span>`;
+}
 function bindLine() {
   const svg = q("#line-svg"), tip = q("#line-tip"); if (!svg || !LINE) return;
   const L = LINE, g = svg.querySelector("#line-hover"), ln = g.querySelector("line"), dot = g.querySelector("circle");
@@ -1294,12 +1332,11 @@ function bindLine() {
     const r = svg.getBoundingClientRect(), fx = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
     const i = Math.round(fx * (L.series.length - 1)), p = L.series[i], X = L.x(i), Y = L.y(parseFloat(p.value_eur));
     g.style.display = ""; ln.setAttribute("x1", X); ln.setAttribute("x2", X); dot.setAttribute("cx", X); dot.setAttribute("cy", Y);
-    const gain = parseFloat(p.value_eur) - parseFloat(p.invested_eur);
-    tip.innerHTML = `<span>${esc(fmt(p.day, { weekday: "short", day: "numeric", month: "short", year: "numeric" }))}</span><b class="num">${esc(money(p.value_eur))} <small class="${gain >= 0 ? "in" : "muted"}" style="font-weight:600">${esc(money(String(gain), gain >= 0 ? "+" : MINUS))}</small></b>`;
+    tip.innerHTML = lineTip(p, true);
   };
   svg.onpointermove = (e) => show(e.clientX);
   svg.onpointerdown = (e) => show(e.clientX);
-  svg.onpointerleave = () => { g.style.display = "none"; const p = L.series[L.series.length - 1]; tip.innerHTML = `<span>${esc(fmt(p.day, { day: "numeric", month: "short", year: "numeric" }))}</span><b class="num">${esc(money(p.value_eur))}</b>`; };
+  svg.onpointerleave = () => { g.style.display = "none"; tip.innerHTML = lineTip(L.series[L.series.length - 1]); };
 }
 function lineSvg(series) {
   if (series.length < 2) return `<div class="note">The chart fills in as days go by.</div>`;
@@ -1310,11 +1347,17 @@ function lineSvg(series) {
   const path = (k) => series.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(parseFloat(p[k])).toFixed(1)}`).join("");
   const area = path("value_eur") + `L${W},${H - pad}L0,${H - pad}Z`;
   LINE = { series, W, H, x, y };
-  return `<div id="line-tip" class="chart head" style="padding:0 6px 6px;min-height:20px"><span>${esc(fmt(series[series.length - 1].day, { day: "numeric", month: "short", year: "numeric" }))}</span><b class="num">${esc(money(series[series.length - 1].value_eur))}</b></div>
+  return `<div id="line-tip" class="chart head" style="padding:0 6px 6px;min-height:36px">${lineTip(series[series.length - 1])}</div>
   <svg class="line" id="line-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="touch-action:none;cursor:crosshair">
     <defs><linearGradient id="lg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".28"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
     <path d="${area}" fill="url(#lg)"/><path d="${path("invested_eur")}" fill="none" stroke="var(--faint)" stroke-width="1.5" stroke-dasharray="4 4"/>
     <path d="${path("value_eur")}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round"/>
+    ${series.map((p, i) => {     // a dot + "+€…" where money was put in (a purchase) on the dashed line
+      const added = i ? parseFloat(p.invested_eur) - parseFloat(series[i - 1].invested_eur) : 0;
+      if (Math.abs(added) < 0.005) return "";
+      const X = x(i).toFixed(1), Y = y(parseFloat(p.invested_eur)).toFixed(1), right = x(i) > W * 0.75;
+      return `<circle cx="${X}" cy="${Y}" r="3.5" fill="var(--faint)"/><text x="${X}" y="${Math.max(10, Y - 7)}" text-anchor="${right ? "end" : "start"}" class="buy-mark">${esc(money(String(added), added > 0 ? "+" : MINUS))}</text>`;
+    }).join("")}
     <text x="0" y="${H - 5}">${esc(fmt(series[0].day, { day: "numeric", month: "short" }))}</text><text x="${W}" y="${H - 5}" text-anchor="end">Today</text>
     <g id="line-hover" style="display:none"><line y1="0" y2="${H - pad}" stroke="var(--muted)" stroke-width="1"/><circle r="4.5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/></g></svg>`;
 }
@@ -1331,11 +1374,17 @@ function renderInvestHome(d) {
   </div>
   ${v.price_note ? `<div class="msg warn">${esc(v.price_note)}</div>` : ""}
   <div class="card chart">
-    <div class="seg small" style="margin:0 4px 8px">${[["1m", "1M"], ["3m", "3M"], ["1y", "1Y"]].map(([k, l]) => `<button data-range="${k}" class="${S.range === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="seg small" style="margin:0 4px 8px">${[["all", "All time"], ["custom", "Custom"]].map(([k, l]) => `<button data-range="${k}" class="${S.range === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    ${S.range === "custom" ? `<div class="fields" style="display:flex;gap:8px;align-items:flex-end;margin:0 4px 10px;flex-wrap:wrap">
+      <div class="field" style="flex:1;min-width:120px"><label for="ir-from">From</label><input type="date" id="ir-from" max="${todayISO()}" value="${esc(S.invFrom || (v.chart_from || ""))}"></div>
+      <div class="field" style="flex:1;min-width:120px"><label for="ir-to">To</label><input type="date" id="ir-to" max="${todayISO()}" value="${esc(S.invTo || (v.chart_to || todayISO()))}"></div>
+      <button class="btn ghost" id="ir-apply" style="flex:0 0 auto">Show</button></div>` : ""}
+    ${v.chart_from ? `<div class="note" style="margin:0 6px 6px">${esc(rangeLabel(v.chart_from, v.chart_to))}</div>` : ""}
     ${lineSvg(v.series)}
-    <div class="note" style="margin-top:4px">Line: value · dashed: money put in</div></div>
+    <div class="note" style="margin-top:4px">Solid line: what your coins were worth that day · dashed line: money you had put in by then (steps up at each purchase). The gap between them is your gain.</div></div>
   <div class="add-wrap"><button class="add-btn" id="add-coins">＋ Add</button></div>
-  ${renderList(d.transactions, d)}`;
+  <div class="note" style="margin:0 6px 6px">All purchases and sales, from the first one</div>
+  ${renderList(v.trades || [], null, { empty: `<div class="empty"><div class="e">🪙</div><b>No purchases yet</b><p>Tap Add to record coins you bought.</p></div>` })}`;
 }
 
 /* --- investment: About (my own notes, light markdown) --- */
@@ -1673,7 +1722,16 @@ function bindExtra() {
   const x = S.x.data;
   bindLine();
   on("#go-goals", () => { S.view = "goals"; render(); });
-  qa("[data-range]").forEach(b => b.onclick = () => { S.range = b.dataset.range; render(); });
+  qa("[data-range]").forEach(b => b.onclick = () => {
+    if (b.dataset.range === S.range) return;
+    S.range = b.dataset.range;
+    if (S.range === "all") ensureExtra(); else render();      // Custom: show the date fields first
+  });
+  on("#ir-apply", () => {
+    const a = q("#ir-from").value, b = q("#ir-to").value;
+    if (!a || !b || a > b) { toast("Pick a start date before the end date"); return; }
+    S.invFrom = a; S.invTo = b; ensureExtra();
+  });
   on("#add-coins", () => {
     const eurs = S.data.accounts.filter(isMoney);
     const cash = (eurs.find(a => a.kind === "spending") || eurs[0] || {}).name || "";
@@ -1936,10 +1994,10 @@ async function commit(draftId, v) {
   const id = r.transaction_ids[0];
   S.screen = null;
   toast(`Saved · ${v.category || TYPE_LABEL[v.type]} ${money(cleanAmount(v.amount), "", v.currency || acctCur(v.account))}`, () => undo(id));
-  load({ quiet: true });
+  refresh();
 }
 async function undo(id) {
-  try { await callTool("void_transaction", { transaction_id: id, reason: "undone in the app" }); toast("Undone"); load({ quiet: true }); }
+  try { await callTool("void_transaction", { transaction_id: id, reason: "undone in the app" }); toast("Undone"); refresh(); }
   catch (e) { toast("Couldn't undo: " + e.message); }
 }
 async function saveEdit(s) {
@@ -1967,7 +2025,7 @@ async function saveEdit(s) {
     const r = await callTool("update_transaction", args);
     S.screen = null;
     toast("Saved" + (r.warnings && r.warnings.length ? " — " + r.warnings[0] : ""));
-    load({ quiet: true });
+    refresh();
   } catch (e) { s.busy = false; s.error = e.message; render(); }
 }
 
@@ -2016,10 +2074,10 @@ function bindDetail(s) {
       await callTool("void_transaction", args);
       const id = s.t.id; S.screen = null;
       toast("Deleted", async () => {
-        try { await callTool("void_transaction", { transaction_id: id, undo: true }); toast("Restored"); load({ quiet: true }); }
+        try { await callTool("void_transaction", { transaction_id: id, undo: true }); toast("Restored"); refresh(); }
         catch (err) { toast("Couldn't restore: " + err.message); }
       });
-      load({ quiet: true });
+      refresh();
     } catch (err) { s.busy = false; s.error = err.message; render(); }
   };
 }
@@ -2111,7 +2169,7 @@ function bindAcctForm(s) {
       if (o && args.new_name && S.account === o.name) S.account = args.new_name;
       S.screen = null;
       toast((o ? "Account saved" : "Account created") + (r.warnings && r.warnings.length ? " — " + r.warnings[0] : ""));
-      load({ quiet: true });
+      refresh();
     } catch (e) { s.busy = false; s.error = e.message; render(); }
   };
 }

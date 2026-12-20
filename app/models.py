@@ -526,6 +526,10 @@ class InvestmentOut(BaseModel):
     notes: str | None = None
     price_note: str | None = Field(None, description="Why there is no live price, if there isn't")
     currency: str = Field("USD", description="All money fields of this answer are in this currency")
+    chart_from: date | None = Field(None, description="First day of the chart")
+    chart_to: date | None = Field(None, description="Last day of the chart")
+    trades: list[TxRow] = Field(default_factory=list,
+                                description="Every record of this account (buys, sells, opening), newest first, any date")
 
 
 class NoteOut(BaseModel):
