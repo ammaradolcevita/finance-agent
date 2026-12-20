@@ -36,7 +36,9 @@ PORT = 8765
 LOCAL_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 # Only the tools the app page uses; anything else is refused (least privilege, even on the laptop).
 PAGE_TOOLS = {"open_app", "app_dashboard", "app_transaction", "preview_transactions", "save_draft", "update_transaction",
-              "void_transaction", "add_account", "update_account", "add_category", "update_category"}
+              "void_transaction", "add_account", "update_account", "add_category", "update_category",
+              "app_work", "app_investment", "list_planned_payments", "save_planned_payment",
+              "mark_planned_payment_paid", "list_goals", "save_goal", "mark_goal_day", "repeat_goals"}
 
 
 def _host(url: str | None) -> str | None:
@@ -69,8 +71,11 @@ CATEGORIES = [  # name, kind, parent
     ("Market", "regular", "Groceries"), ("Cafes & eating out", "regular", None), ("Transport", "regular", None),
     ("Subscriptions", "regular", None), ("Clothes", "regular", None), ("Home", "regular", None),
     ("Rent", "structural", None), ("Salary", "regular", None), ("Side income", "regular", None),
-    ("Loans", "excluded", None),
+    ("Loans", "excluded", None), ("Client work", "regular", None),
 ]
+
+
+SIDE = {"Salary": "income", "Side income": "income", "Loans": "both", "Client work": "income"}
 
 
 def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
@@ -86,14 +91,20 @@ def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
         row = conn.execute("SELECT id FROM categories WHERE lower(name) = lower(%s)", (name,)).fetchone()
         parent_id = ids.get(parent) if parent else None
         if row:
-            conn.execute("UPDATE categories SET is_active = TRUE, kind = %s, parent_id = %s, aliases = '{}' "
-                         "WHERE id = %s", (kind, parent_id, row[0]))
+            conn.execute("UPDATE categories SET is_active = TRUE, kind = %s, parent_id = %s, aliases = '{}', side = %s "
+                         "WHERE id = %s", (kind, parent_id, SIDE.get(name, "expense"), row[0]))
             ids[name] = row[0]
         else:
-            ids[name] = conn.execute("INSERT INTO categories (name, kind, parent_id) VALUES (%s, %s, %s) RETURNING id",
-                                     (name, kind, parent_id)).fetchone()[0]
+            ids[name] = conn.execute("INSERT INTO categories (name, kind, parent_id, side) VALUES (%s, %s, %s, %s) "
+                                     "RETURNING id", (name, kind, parent_id, SIDE.get(name, "expense"))).fetchone()[0]
 
     start = (now - timedelta(days=75)).date()
+    # demo exchange rates for every day (rolled back too), so the demo never waits for the rate service
+    for i in range(80):
+        day_ = start + timedelta(days=i - 2)
+        for base, quote, r in (("USD", "EUR", "0.9200"), ("EUR", "USD", "1.0870")):
+            conn.execute("INSERT INTO fx_rates (day, base, quote, rate, source) VALUES (%s, %s, %s, %s, 'demo') "
+                         "ON CONFLICT DO NOTHING", (day_, base, quote, r))
     common = dict(opening_time=None, price_ref=None, tz=tz, now=now)
     acc.add_account(conn, name="Main Bank", description="salary arrives here, rent is paid from here", unit="EUR",
                     opening_amount_eur=D("1850"), opening_units=None, opening_date=start.isoformat(),
@@ -101,32 +112,46 @@ def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
     acc.add_account(conn, name="Daily Card", description="everyday spending", unit="EUR",
                     opening_amount_eur=D("240"), opening_units=None, opening_date=start.isoformat(),
                     default_for="expense", **common)
-    acc.update_account(conn, "Daily Card", group="Spending", daily_plan_eur=D("30"))
-    acc.update_account(conn, "Main Bank", group="Spending", sort_order=1)
-    acc.add_account(conn, name="Savings", description="emergency fund", unit="EUR", opening_amount_eur=D("3000"),
-                    opening_units=None, opening_date=start.isoformat(), default_for=None, **common)
-    acc.add_account(conn, name="Bitcoin", description="long-term coins", unit="BTC", opening_amount_eur=D("1200"),
-                    opening_units=D("0.02"), opening_date=start.isoformat(), default_for=None, **common)
+    acc.update_account(conn, "Daily Card", daily_plan_eur=D("30"))
+    acc.update_account(conn, "Main Bank", kind="savings")
+    acc.add_account(conn, name="Work", description="freelance work: client payments come in here",
+                    unit="USD", opening_amount_eur=D("2000"), opening_units=None, opening_date=start.isoformat(),
+                    default_for=None, kind="work", **common)
+    acc.add_account(conn, name="Bitcoin", description="long-term coins", unit="BTC", opening_amount_eur=D("400"),
+                    opening_units=D("0.006"), opening_date=start.isoformat(), default_for=None, **common)
+    acc.add_account(conn, name="Ethereum", description="long-term coins", unit="ETH", opening_amount_eur=D("250"),
+                    opening_units=D("0.08"), opening_date=start.isoformat(), default_for=None, **common)
+    acc.update_account(conn, "Bitcoin", notes="# Why it is here\nA small long-term position (demo).\n\n## Plan\n- add a little each month\n- **don't** check the price every day")
 
     rnd = random.Random(7)
     items: list = []
     day = start + timedelta(days=1)
     while day <= now.date():
-        d = day.isoformat()
+        d = None if day == now.date() else day.isoformat()   # today: "now", so nothing lands in the future
         if day.day == 1:
             items += [T(type="expense", amount_eur=D("950"), account="Main Bank", category="Rent", date=d, merchant="Landlord"),
                       T(type="transfer", amount_eur=D("600"), account="Main Bank", to_account="Daily Card", date=d,
                         note="allowance")]
         if day.day == 15:
-            items += [T(type="transfer", amount_eur=D("500"), account="Main Bank", to_account="Daily Card", date=d),
-                      T(type="transfer", amount_eur=D("300"), account="Main Bank", to_account="Savings", date=d)]
+            items.append(T(type="transfer", amount_eur=D("500"), account="Main Bank", to_account="Daily Card", date=d))
         if day.day == 25:
             items.append(T(type="income", amount_eur=D("2650"), category="Salary", date=d, merchant="Employer"))
         if day.day == 5:
             items += [T(amount_eur=D("12.99"), category="Subscriptions", date=d, merchant="Music service"),
                       T(amount_eur=D("9.99"), category="Subscriptions", date=d, merchant="Cloud storage")]
+        if day.day == 6:                                          # a busy Saturday-style day (for "Show all")
+            items += [T(amount_eur=D("4.20"), category="Bakery", merchant="Bread & Co", date=d, note="breakfast"),
+                      T(amount_eur=D("23.80"), category="Market", merchant="Saturday market", date=d),
+                      T(amount_eur=D("6.50"), category="Cafes & eating out", merchant="Blue Cup Cafe", date=d),
+                      T(amount_eur=D("31.45"), category="Albert Heijn", merchant="Albert Heijn", date=d),
+                      T(amount_eur=D("18.00"), category="Cafes & eating out", merchant="Noodle Bar", date=d),
+                      T(amount_eur=D("3.10"), category="Transport", merchant="City transit", date=d)]
         if day.day == 20 and day.month % 2 == 0:
             items.append(T(type="income", amount_eur=D("180"), category="Side income", date=d, note="design job"))
+        if day < now.date() and day.weekday() < 5 and rnd.random() < .45:           # client work: payments in, some costs out
+            pnl = D(rnd.choice([-1, 1, 1]) * rnd.randint(500, 9000)) / 100
+            items.append(T(type="income" if pnl > 0 else "expense", amount=abs(pnl), account="Work", date=d,
+                           category="Client work", note="project"))
         for _ in range(rnd.choice([0, 1, 1, 2, 2, 3])):
             cat, merchant, lo, hi, note = rnd.choice([
                 ("Albert Heijn", "Albert Heijn", 6, 48, None), ("Jumbo", "Jumbo", 4, 35, None),
@@ -149,7 +174,25 @@ def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
     preview = tx.preview_transactions(conn, items, tz, now)
     assert preview.status == "ready", preview.questions
     tx.save_draft(conn, preview.draft_id)
-    print(f"Demo data ready: 4 accounts, {len(CATEGORIES)} categories, {len(items)} records (all temporary).")
+    from app.services import goals as goals_service
+    from app.services import plans as plans_service
+    today = now.astimezone(tz).date()
+    def due(days):
+        return (today + timedelta(days=days)).isoformat()
+    plans_service.save_plan(conn, today, title="Music service", amount_eur=D("12.99"), due_date=due(4), repeat="monthly",
+                            account="Daily Card", category="Subscriptions")
+    plans_service.save_plan(conn, today, title="Phone insurance", amount_eur=D("32"), due_date=due(9), repeat="yearly",
+                            account="Daily Card", category="Home")
+    plans_service.save_plan(conn, today, title="Coffee machine", amount_eur=D("89"), due_date=due(52),
+                            account="Daily Card", category="Home", note="the one from the shop on the corner")
+    g = goals_service.save_goal(conn, tz, now, account="Daily Card", type="avoid", title="No chips", emoji="🥔").goal
+    for back in (1, 2, 3, 5, 6, 8):
+        if (today - timedelta(days=back)).month == today.month:
+            goals_service.mark_day(conn, tz, now, g.id, (today - timedelta(days=back)).isoformat(), True)
+    goals_service.save_goal(conn, tz, now, account="Daily Card", type="limit", title="Eating out", emoji="🍜",
+                            category="Cafes & eating out", target_eur=D("120"))
+    goals_service.save_goal(conn, tz, now, account="Work", type="profit", title="Monthly profit", target_eur=D("500"))
+    print(f"Demo data ready: 6 accounts, {len(CATEGORIES)} categories, {len(items)} records (all temporary).")
 
 
 # --- the fake host ------------------------------------------------------------------------------------
