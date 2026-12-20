@@ -55,7 +55,11 @@ def forecast_month(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, accoun
     days_left = (last_day - today).days          # from tomorrow: today's spending is already in the balance
     month_start = today.replace(day=1)
 
-    opened = opening_moment(conn, account_id)
+    # The window starts at the account's first record, history included: past spending recorded before the
+    # opening (e.g. imported history) is real spending, so it counts here, even though it isn't in the balance.
+    first = conn.execute("SELECT min(occurred_at) FROM transactions WHERE status = 'active' "
+                         "AND (account_id = %s OR to_account_id = %s)", (account_id, account_id)).fetchone()[0]
+    opened = first or opening_moment(conn, account_id)
     window_from = today - timedelta(days=WINDOW_DAYS - 1)
     if opened is not None:
         window_from = max(window_from, opened.astimezone(tz).date())
