@@ -336,6 +336,13 @@ svg.line text { fill: var(--muted); font-size: 11px; font-family: var(--font); }
 .cal-day .v.in { color: var(--inc); font-weight: 700; }
 .cal-day .dots { height: 4px; display: flex; gap: 2px; justify-content: center; }
 .cal-day .dots i { width: 4px; height: 4px; border-radius: 2px; background: var(--inc); }
+.cal-day .dots i.nd { background: var(--accent-text); }
+.note-card { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; padding: 11px 14px; margin-top: 10px; }
+.note-card .nt { font-weight: 600; }
+.note-card .np { font-size: 12.5px; color: var(--accent-text); font-weight: 600; }
+.note-card .nx { font-size: 13px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.add-btn.ghost { background: var(--surface); color: var(--text); box-shadow: var(--shadow); padding: 0 22px; }
+.add-wrap { gap: 10px; }
 .cal-day.blank { background: transparent; }
 .cal-day.future { opacity: .4; }
 .cal-day.today { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -539,6 +546,7 @@ const SVG = {
   spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M14.5 3.5V7.5h4M9 12h7M9 16h5"/></svg>',
   cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
   next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
   expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
@@ -616,7 +624,8 @@ function render() {
 function extraSpec() {
   const k = currentKind(), a = S.account;
   if (!a) return null;
-  if (k === "investment" && (S.view === "home" || S.view === "about")) return { tool: "app_investment", args: { account: a, range: S.range } };
+  if (S.view === "notes") return { tool: "list_notes", args: { account: a } };
+  if (k === "investment" && S.view === "home") return { tool: "app_investment", args: { account: a, range: S.range } };
   if (k === "work" && (S.view === "home" || S.view === "insights")) return { tool: "app_work", args: { account: a, date_from: S.from, date_to: S.to } };
   if (S.view === "plans") return { tool: "list_planned_payments", args: { account: a } };
   if (S.view === "goals") return { tool: "list_goals", args: S.goalMonth ? { account: a, month: S.goalMonth } : { account: a } };
@@ -638,7 +647,7 @@ const xWait = () => S.x.error ? `<div class="msg err">${esc(S.x.error)}</div>` :
 const KIND_TABS = {
   spending: [["home", "Home"], ["plans", "Plans"], ["goals", "Goals"], ["insights", "Insights"]],
   work: [["home", "Home"], ["goals", "Goals"], ["insights", "Insights"]],
-  investment: [["home", "Home"], ["about", "About"]],
+  investment: [["home", "Home"], ["notes", "Notes"]],
   savings: [["home", "Home"], ["insights", "Insights"]],
   other: [["home", "Home"], ["insights", "Insights"]],
 };
@@ -658,6 +667,7 @@ function topBar() {
   return `<div class="top">
     <button class="pill" id="acct">${S.account ? acctIcon(S.account, 22) : ""} ${esc(S.account || "All accounts")} <span class="muted">▾</span></button>
     <span style="flex:1"></span>
+    ${S.account ? `<button class="icon" id="notesbtn" aria-label="Notes">${SVG.note}</button>` : ""}
     <button class="icon" id="calbtn" aria-label="Calendar">${SVG.cal}</button>
     <button class="icon" id="search" aria-label="Search">${SVG.search}</button>
     <button class="icon" id="askbtn" aria-label="Ask Claude">${SVG.spark}</button>
@@ -676,7 +686,7 @@ function renderMain() {
   if (!S.account) return bar + (S.error ? errorBox() : "") + renderOverview(d);
   const body = S.view === "home" ? (k === "investment" ? renderInvestHome(d) : renderHome(d))
     : S.view === "insights" ? (k === "work" ? renderWorkInsights(d) : renderInsights(d))
-    : S.view === "plans" ? renderPlans() : S.view === "goals" ? renderGoals() : renderAbout();
+    : S.view === "plans" ? renderPlans() : S.view === "goals" ? renderGoals() : renderNotesTab();
   return bar + (S.error ? errorBox() : "") + `<div>${body}</div>`;
 }
 const soon = (e, title, text) => `<div class="card soon fade"><div class="e">${e}</div><b>${esc(title)}</b><p>${esc(text)}</p></div>`;
@@ -729,7 +739,8 @@ function renderHome(d) {
     <button class="period-line" id="period"><span class="when">${esc(rangeLabel(d.date_from, d.date_to))} <span class="chev">▾</span></span>${figures}</button>
   </div>
   ${work ? workGoalCard() : ""}
-  <div class="add-wrap"><button class="add-btn" id="add">＋ Add</button></div>
+  <div class="add-wrap"><button class="add-btn" id="add">＋ Add</button><button class="add-btn ghost" id="note-new">📝 Note</button></div>
+  ${notesStrip(d.notes)}
   ${renderList(d.transactions, d)}
   ${d.has_more ? `<button class="more" id="more">Show more</button>` : ""}`;
 }
@@ -847,6 +858,7 @@ function bindMain() {
   on("#acct", () => open({ kind: "accounts" }));
   on("#search", () => open({ kind: "search", text: "", results: null }));
   on("#calbtn", () => openCalendar());
+  on("#notesbtn", () => openNotes());
   on("#askbtn", () => open({ kind: "ask" }));
   on("#period", () => open({ kind: "period" }));
   on("#plan", () => openPlan());
@@ -860,6 +872,7 @@ function bindMain() {
   qa("[data-view]").forEach(b => b.onclick = () => { S.view = b.dataset.view; S.editNotes = false; render(); });
   bindExtra();
   if (!S.account) bindAcctList();
+  bindNoteTaps([...((S.data && S.data.notes) || []), ...((S.x.data && S.x.data.notes && S.view === "notes") ? S.x.data.notes : [])], null);
   qa("[data-ins]").forEach(b => b.onclick = () => { S.insight = b.dataset.ins; S.openCat = null; S.bar = null; render(); });
   qa("[data-quick]").forEach(b => b.onclick = () => openForm(null, b.dataset.quick));
   qa("[data-tx]").forEach(b => b.onclick = () => openDetail(+b.dataset.tx));
@@ -885,7 +898,7 @@ function renderScreen() {
   const r = { accounts: renderAccounts, period: renderPeriod, search: renderSearch, ask: renderAsk, form: renderForm,
               detail: renderDetail, "acct-form": renderAcctForm, confirm: renderConfirm, plan: renderPlan,
               "group-form": renderGroupForm, cats: renderCats, "cat-form": renderCatForm, "cat-pick": renderCatPick, calendar: renderCalendar, "plan-form": renderPlanForm, "plan-pay": renderPlanPay,
-              "goal-form": renderGoalForm, "coin-form": renderCoinForm }[s.kind];
+              "goal-form": renderGoalForm, "coin-form": renderCoinForm, notes: renderNotes, note: renderNote }[s.kind];
   return `<div>${r(s)}</div>`;
 }
 function bindScreen() {
@@ -895,7 +908,7 @@ function bindScreen() {
   ({ accounts: bindAccounts, period: bindPeriod, search: bindSearch, ask: bindAsk, form: bindForm, detail: bindDetail,
      "acct-form": bindAcctForm, confirm: bindConfirm, plan: bindPlan, "group-form": bindGroupForm, cats: bindCats,
      "cat-form": bindCatForm, "cat-pick": bindCatPick, calendar: bindCalendar, "plan-form": bindPlanForm, "plan-pay": bindPlanPay,
-     "goal-form": bindGoalForm, "coin-form": bindCoinForm })[s.kind](s);
+     "goal-form": bindGoalForm, "coin-form": bindCoinForm, notes: bindNotes, note: bindNote })[s.kind](s);
   if (!s.focused) {
     const f = q("[autofocus]");
     if (f) { f.focus(); s.focused = true; }
@@ -1180,7 +1193,7 @@ function renderCalendar(s) {
       : inc > 0 ? `<span class="v in num">+${esc(cellMoney(inc))}</span>` : `<span class="v"></span>`;
     return `<button class="cal-day ${day === today ? "today" : ""} ${future ? "future" : ""} ${s.sel === day ? "sel" : ""}" data-day="${day}" style="${bg}" ${future ? "disabled" : ""}
       aria-label="${esc(fmt(day, { weekday: "long", day: "numeric", month: "long" }))}${spent > 0 ? ", spent " + esc(money(String(spent))) : ""}">
-      <span class="n">${dt(day).getDate()}</span>${val}<span class="dots">${spent > 0 && inc > 0 ? "<i></i>" : ""}</span></button>`;
+      <span class="n">${dt(day).getDate()}</span>${val}<span class="dots">${spent > 0 && inc > 0 ? "<i></i>" : ""}${(d.notes || []).some(n => n.date_from && n.date_from <= day && day <= n.date_to) ? '<i class="nd"></i>' : ""}</span></button>`;
   };
   const pop = (week) => {
     const col = s.sel ? week.indexOf(s.sel) : -1;       // blank cells are null too: no day picked = no window
@@ -1325,6 +1338,7 @@ function renderInvestHome(d) {
     ${lineSvg(v.series)}
     <div class="note" style="margin-top:4px">Line: value · dashed: money put in</div></div>
   <div class="add-wrap"><button class="add-btn" id="add-coins">＋ Add</button></div>
+  ${notesStrip(d.notes)}
   ${renderList(d.transactions, d)}`;
 }
 
@@ -1342,14 +1356,92 @@ function mdHtml(text) {
   if (list) out.push(`<ul>${list.join("")}</ul>`);
   return out.join("");
 }
-function renderAbout() {
-  const v = S.x.data && S.x.data.unit ? S.x.data : null;
-  if (!v) return xWait();
-  if (S.editNotes) return `<div class="card" style="margin-top:12px"><textarea class="notes-in" id="notes-in" placeholder="# Why I hold it&#10;- …" autofocus>${esc(v.notes || "")}</textarea></div>
-    <div class="btns two"><button class="btn ghost" id="notes-cancel">Cancel</button><button class="btn primary" id="notes-save">Save</button></div>
-    <div class="note"># heading · **bold** · *italic* · - list</div>`;
-  return `<div class="card md fade" style="margin-top:12px">${v.notes ? mdHtml(v.notes) : `<p class="muted">Your own notes about ${esc(v.account)}: why you hold it, your plan, links.</p>`}</div>
-    <div class="btns"><button class="btn ghost" id="notes-edit">${v.notes ? "Edit" : "Write notes"}</button></div>`;
+
+/* --- notes: a diary next to the numbers (title, optional period, markdown) --- */
+function periodText(n) {
+  if (!n.date_from) return "";
+  if (n.date_from === n.date_to) return fmt(n.date_from, { day: "numeric", month: "short" });
+  const a = dt(n.date_from), b = dt(n.date_to);
+  if (a.getDate() === 1 && b.getDate() === new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate() && a.getMonth() === b.getMonth()) return fmt(n.date_from, { month: "long", year: "numeric" });
+  return a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${fmt(n.date_to, { month: "short" })}` : `${fmt(n.date_from, { day: "numeric", month: "short" })} – ${fmt(n.date_to, { day: "numeric", month: "short" })}`;
+}
+const excerpt = (body) => String(body || "").replace(/[#*`>-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+function noteCard(n, showAccount) {
+  return `<button class="card note-card" data-note="${n.id}"><span style="font-size:18px">${n.pinned ? "📌" : "📝"}</span>
+    <span class="mid">${n.date_from ? `<div class="np">${esc(periodText(n))}</div>` : ""}<div class="nt">${esc(n.title)}${showAccount ? ` <span class="muted" style="font-weight:400">· ${esc(n.account)}</span>` : ""}</div>${excerpt(n.body) ? `<div class="nx">${esc(excerpt(n.body))}</div>` : ""}</span></button>`;
+}
+function notesStrip(list, showAccount) {
+  const shown = (list || []).filter(n => !n.pinned || showAccount);
+  return shown.length ? `<div>${shown.map(n => noteCard(n, showAccount)).join("")}</div>` : "";
+}
+function renderNotesList(list) {
+  return (list.length ? list.map(n => noteCard(n)).join("") : `<div class="empty"><div class="e">📝</div><b>No notes yet</b><p>Why a week cost more, a trip, a plan: Claude reads them with your numbers.</p></div>`)
+    + `<div class="add-wrap"><button class="add-btn" id="note-new">＋ New note</button></div>`;
+}
+function renderNotesTab() {
+  const x = S.x.data && S.x.data.notes ? S.x.data : null;
+  return x ? `<div style="margin-top:2px">${renderNotesList(x.notes)}</div>` : xWait();
+}
+async function openNotes() {
+  const s = { kind: "notes", list: null }; open(s);
+  try { s.list = (await callTool("list_notes", { account: S.account })).notes; } catch (e) { s.error = e.message; }
+  if (S.screen === s) render();
+}
+function renderNotes(s) {
+  return sheetTop(`Notes · ${S.account}`) + (s.error ? `<div class="msg err">${esc(s.error)}</div>` : s.list ? renderNotesList(s.list) : xWait());
+}
+function bindNotes(s) { bindNoteTaps(s.list || [], s); }
+function bindNoteTaps(list, back) {
+  qa("[data-note]").forEach(b => b.onclick = () => {
+    const n = list.find(x => x.id === +b.dataset.note); if (n) open({ kind: "note", n, edit: false, back });
+  });
+  const nn = q("#note-new"); if (nn) nn.onclick = () => newNote(back);
+}
+function newNote(back) {
+  const t = todayISO(), w = dt(t); w.setDate(w.getDate() - ((w.getDay() + 6) % 7));
+  open({ kind: "note", n: null, edit: true, back, v: { title: "", from: iso(w), to: t, body: "", pinned: false, period: true } });
+}
+function renderNote(s) {
+  const n = s.n;
+  if (!s.edit) return sheetTop(n.title, !!s.back) + `
+    ${n.date_from ? `<div class="note" style="margin:0 0 8px;color:var(--accent-text);font-weight:600">${esc(periodText(n))}</div>` : ""}
+    <div class="card md">${n.body ? mdHtml(n.body) : `<p class="muted">Empty note.</p>`}</div>
+    <div class="btns"><button class="btn ghost" id="nt-edit">Edit</button></div>`;
+  const v = s.v || (s.v = { title: n.title, from: n.date_from || "", to: n.date_to || "", body: n.body, pinned: n.pinned, period: !!n.date_from });
+  return sheetTop(n ? "Edit note" : "New note", !!s.back) + `
+  ${s.error ? `<div class="msg err">${esc(s.error)}</div>` : ""}
+  <div class="card fields">
+    <div class="field"><label for="nt-title">Title</label><input id="nt-title" placeholder="12–18 Jan: trip" value="${esc(v.title)}" ${n ? "" : "autofocus"}></div>
+    <label class="check-row"><span class="mid">About a period</span><input type="checkbox" id="nt-period" ${v.period ? "checked" : ""}></label>
+    ${v.period ? `<div class="field"><label for="nt-from">From</label><input id="nt-from" type="date" value="${esc(v.from)}"></div>
+      <div class="field"><label for="nt-to">To</label><input id="nt-to" type="date" value="${esc(v.to)}"></div>` : ""}
+    <label class="check-row"><span class="mid">Pin to the top</span><input type="checkbox" id="nt-pin" ${v.pinned ? "checked" : ""}></label>
+  </div>
+  <div class="card" style="margin-top:12px"><textarea class="notes-in" id="nt-body" placeholder="Why it cost more, what happened, plans…&#10;## heading · **bold** · - list">${esc(v.body)}</textarea></div>
+  <div class="btns ${n ? "two" : ""}">${n ? `<button class="btn danger" id="nt-remove">Remove</button>` : ""}<button class="btn primary" id="nt-save" ${s.busy ? "disabled" : ""}>${s.busy ? "Saving…" : "Save"}</button></div>`;
+}
+function bindNote(s) {
+  const e = q("#nt-edit"); if (e) e.onclick = () => { s.edit = true; render(); };
+  if (!s.edit) return;
+  const read = () => { const v = s.v; v.title = q("#nt-title").value; v.body = q("#nt-body").value; v.pinned = q("#nt-pin").checked; v.period = q("#nt-period").checked;
+    const f = q("#nt-from"), t = q("#nt-to"); if (f) v.from = f.value; if (t) v.to = t.value; };
+  q("#nt-period").onchange = () => { read(); if (s.v.period && !s.v.from) { s.v.from = todayISO(); s.v.to = todayISO(); } render(); };
+  const done = (msg) => { S.screen = s.back && s.back.kind === "notes" ? s.back : null; toast(msg); if (S.screen) { S.screen.list = null; openNotesReload(S.screen); } refresh(); };
+  q("#nt-save").onclick = async () => {
+    read(); s.error = null; const v = s.v;
+    if (!v.title.trim()) { s.error = "Give it a title"; return render(); }
+    if (v.period && (!v.from || (v.to && v.to < v.from))) { s.error = "Pick the dates (from before to)"; return render(); }
+    const args = { title: v.title.trim(), body: v.body, pinned: v.pinned, date_from: v.period ? v.from : "", date_to: v.period ? (v.to || v.from) : undefined };
+    if (s.n) args.note_id = s.n.id; else args.account = S.account;
+    s.busy = true; render();
+    try { await callTool("save_note", args); done("Saved"); } catch (err) { s.busy = false; s.error = err.message; render(); }
+  };
+  const rm = q("#nt-remove");
+  if (rm) rm.onclick = async () => { try { await callTool("save_note", { note_id: s.n.id, remove: true }); done("Removed"); } catch (err) { s.error = err.message; render(); } };
+}
+async function openNotesReload(s) {
+  try { s.list = (await callTool("list_notes", { account: S.account })).notes; } catch (e) { s.error = e.message; }
+  if (S.screen === s) render();
 }
 
 /* --- coins: buy or sell (stored as a transfer between a cash account and the coin account) --- */
@@ -1596,13 +1688,6 @@ function bindExtra() {
     const coin = S.data.accounts.find(a => a.name === S.account);
     open({ kind: "coin-form", side: "buy", coin, v: { units: "", amount: "", cash, date: todayISO() } });
   });
-  on("#notes-edit", () => { S.editNotes = true; render(); });
-  on("#notes-cancel", () => { S.editNotes = false; render(); });
-  on("#notes-save", async () => {
-    const text = q("#notes-in").value;
-    try { await callTool("update_account", { name: S.account, notes: text }); S.editNotes = false; toast("Saved"); ensureExtra(true); }
-    catch (e) { toast(e.message); }
-  });
   qa("[data-pf]").forEach(b => b.onclick = () => { S.planFilter = b.dataset.pf; render(); });
   on("#plan-new", () => openPlanForm());
   qa("[data-plan]").forEach(b => b.onclick = () => openPlanForm(x.plans.find(p => p.id === +b.dataset.plan)));
@@ -1650,7 +1735,7 @@ function renderSearch(s) {
       <input id="q" type="search" placeholder="${s.category ? "Search in " + esc(s.category) : "Shop, note, product…"}" value="${esc(s.text)}" autocomplete="off" ${s.category ? "" : "autofocus"}></label></div>
   ${s.category ? `<div class="note" style="text-align:left;margin:0 4px 4px">All records in <b>${esc(s.category)}</b>${S.account ? " on " + esc(S.account) : ""} · <button class="link" id="clear-cat">clear</button></div>` : ""}
   ${s.busy ? skeleton() : s.error ? `<div class="msg err">${esc(s.error)}</div>`
-    : s.results ? renderList(s.results.transactions, null, { empty: `<div class="empty"><div class="e">🔎</div><b>Nothing found</b><p>Try another word.</p></div>` })
+    : s.results ? notesStrip(s.results.notes, true) + renderList(s.results.transactions, null, { empty: `<div class="empty"><div class="e">🔎</div><b>Nothing found</b><p>Try another word.</p></div>` })
       + (s.results.has_more ? `<div class="note">Showing the latest ${s.results.transactions.length}. Type more to narrow it down.</div>` : "")
     : ""}`;
 }
@@ -1678,6 +1763,7 @@ function bindSearch(s) {
   i.oninput = () => { s.text = i.value; clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 350); };
   const c = q("#clear-cat"); if (c) c.onclick = () => { s.category = null; s.results = null; render(); };
   qa("[data-tx]").forEach(b => b.onclick = () => openDetail(+b.dataset.tx, s));
+  bindNoteTaps((s.results && s.results.notes) || [], s);
 }
 
 /* ask Claude: ready-made questions that go into the chat */
