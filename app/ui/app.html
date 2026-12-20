@@ -215,12 +215,11 @@ svg.bars rect.hit { fill: transparent; cursor: pointer; }
 .search-box input { flex: 1; border: 0; outline: 0; background: transparent; min-width: 0; }
 .skel { background: var(--surface-2); border-radius: 12px; animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 0%,100% { opacity: .5; } 50% { opacity: 1; } }
-.toast { position: sticky; bottom: 8px; margin-top: 12px; background: var(--text); color: var(--bg); border-radius: 14px;
+.toast { position: sticky; bottom: 8px; margin-top: 12px; background: var(--hero-bg); color: var(--hero-text); border-radius: 14px;
          padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
          font-weight: 600; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.2); z-index: 2; }
 .toast button { color: var(--accent); font-weight: 700; }
 .note { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 12px; }
-.above { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn-text); margin-left: 6px; }
 .folder { display: flex; align-items: center; gap: 10px; padding: 12px 14px; width: 100%; text-align: left; background: var(--surface-2); }
 .folder + .list-btn, .list-btn + .folder, .folder + .folder { border-top: 1px solid var(--line); }
 .folder .fname { font-weight: 700; flex: 1; }
@@ -242,6 +241,122 @@ svg.bars rect.hit { fill: transparent; cursor: pointer; }
 .plan-input input { width: 4.5ch; border: 0; outline: 0; background: transparent; font-size: 40px; font-variant-numeric: tabular-nums; caret-color: var(--accent); }
 .explain { font-size: 14px; line-height: 1.5; padding: 14px; }
 .explain b { font-variant-numeric: tabular-nums; }
+
+/* v4: one Add button, plans, goals, work, investments */
+.add-wrap { display: flex; justify-content: center; padding: 16px 0 2px; }
+.add-btn { height: 48px; padding: 0 34px; border-radius: 999px; background: var(--accent); color: var(--accent-ink);
+           font-weight: 700; font-size: 16px; box-shadow: 0 4px 14px rgba(150,100,20,.22); }
+:root[data-theme="dark"] .add-btn { box-shadow: none; }
+.add-btn:active { transform: scale(.97); }
+.safe { display: flex !important; justify-content: space-between; align-items: baseline; gap: 10px; }
+.safe .today { font-size: 13px; opacity: .85; white-space: nowrap; }
+.sum-card { padding: 16px 18px; margin-top: 12px; }
+.sum-card .label2 { font-size: 13px; color: var(--muted); }
+.sum-card .big { font-size: 30px; font-weight: 700; letter-spacing: -.01em; margin-top: 2px; }
+.sum-card .small { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.seg.small button { height: 30px; font-size: 13px; }
+.pay { width: 30px; height: 30px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 2px var(--faint); display: grid; place-items: center;
+       color: transparent; font-weight: 800; font-size: 14px; }
+.pay:hover { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-text); }
+.due { color: var(--accent-text); }
+.goal { padding: 14px 16px; }
+.goal + .goal { margin-top: 10px; }
+.goal .gh { display: flex; align-items: center; gap: 10px; }
+.goal .gh .em { font-size: 22px; width: 30px; text-align: center; }
+.goal .gh .gt { flex: 1; font-weight: 700; }
+.goal .gbig { font-size: 22px; font-weight: 700; margin: 10px 0 2px; letter-spacing: -.01em; }
+.goal .gsub { font-size: 13px; color: var(--muted); }
+.goal .gbar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; margin-top: 10px; }
+.goal .gbar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); transition: width .3s; }
+.goal .gbar i.full { background: var(--inc); }
+.dots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 12px; }
+.dot { aspect-ratio: 1; border-radius: 50%; background: var(--surface-2); font-size: 11px; font-weight: 600; color: var(--muted);
+       display: grid; place-items: center; }
+.dot.on { background: var(--accent); color: var(--accent-ink); }
+.dot.today { box-shadow: 0 0 0 2px var(--accent); }
+.dot.future { opacity: .35; }
+.total-line { display: flex; align-items: baseline; justify-content: space-between; width: 100%; padding: 4px 6px 12px;
+              font-size: 15px; color: var(--muted); }
+.total-line b { color: var(--text); font-size: 17px; font-variant-numeric: tabular-nums; }
+.share { height: 5px; border-radius: 3px; background: var(--surface-2); margin-top: 6px; overflow: hidden; }
+.share i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.pct { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 42px; text-align: right; }
+.aedit { color: var(--muted); padding: 10px 4px 10px 12px; font-weight: 700; }
+.tick-today { margin-top: 12px; width: 100%; height: 44px; border-radius: 12px; font-weight: 700; background: var(--surface-2); }
+.tick-today.on { background: var(--inc-tint); color: var(--inc); }
+.done-tag { font-size: 12px; font-weight: 700; color: var(--inc); background: var(--inc-tint); padding: 2px 8px; border-radius: 999px; }
+.mhead { display: flex; align-items: center; gap: 6px; margin: 12px 2px 8px; }
+.mhead h3 { flex: 1; margin: 0; font-size: 18px; }
+.mhead .icon { width: 38px; height: 38px; }
+.mhead .icon:disabled { opacity: .3; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.stats .card { padding: 12px 14px; }
+.stats b { display: block; font-size: 18px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.stats span { font-size: 12.5px; color: var(--muted); }
+svg.line { width: 100%; height: 170px; display: block; }
+svg.line text { fill: var(--muted); font-size: 11px; font-family: var(--font); }
+.md { padding: 16px 18px; line-height: 1.55; font-size: 15px; word-break: break-word; }
+.md h1, .md h2, .md h3 { margin: 14px 0 6px; line-height: 1.25; } .md h1 { font-size: 20px; } .md h2 { font-size: 17px; } .md h3 { font-size: 15px; }
+.md > :first-child { margin-top: 0; } .md p { margin: 0 0 10px; } .md ul { margin: 0 0 10px; padding-left: 20px; }
+.md code { background: var(--surface-2); padding: 1px 5px; border-radius: 5px; font-size: 13px; }
+.notes-in { width: 100%; min-height: 320px; border: 0; outline: 0; background: transparent; padding: 16px 18px; resize: vertical;
+            font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.inline-new { padding: 12px 14px; margin-top: 10px; }
+.inline-new .row2 { display: flex; gap: 8px; margin-top: 8px; }
+.inline-new input, .inline-new select { flex: 1; min-width: 0; height: 40px; border-radius: 10px; border: 1px solid var(--line);
+       background: var(--surface-2); padding: 0 10px; outline: 0; }
+.inline-new button { height: 40px; padding: 0 14px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+
+/* tab placeholder */
+.soon { text-align: center; padding: 34px 18px 26px; margin-top: 12px; }
+.soon .e { font-size: 34px; }
+.soon b { display: block; font-size: 17px; margin: 8px 0 6px; }
+.soon p { color: var(--muted); margin: 0 auto; font-size: 14px; max-width: 34ch; line-height: 1.5; }
+
+/* calendar: its own space, opened from the top bar */
+.cal-accts { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 12px; scrollbar-width: none; }
+.cal-accts::-webkit-scrollbar { display: none; }
+.cal-accts .chip { height: 34px; font-size: 13.5px; }
+.cal-head { display: flex; align-items: center; gap: 6px; padding: 4px 2px 2px; }
+.cal-head h3 { flex: 1; margin: 0; font-size: 20px; letter-spacing: -.01em; }
+.cal-head .icon { width: 38px; height: 38px; }
+.cal-head .icon:disabled { opacity: .3; cursor: default; }
+.cal-sum { display: flex; gap: 14px; font-size: 13.5px; color: var(--muted); padding: 0 2px 12px; }
+.cal { padding: 10px 8px 8px; }
+.cal-wd, .cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-wd span { text-align: center; font-size: 11.5px; font-weight: 600; color: var(--faint); padding-bottom: 6px; letter-spacing: .02em; }
+.cal-week + .cal-week, .cal-pop + .cal-week { margin-top: 4px; }
+.cal-day { position: relative; aspect-ratio: 1 / 1.08; min-height: 46px; border-radius: 11px; padding: 5px 3px 4px; display: flex;
+           flex-direction: column; align-items: center; justify-content: space-between; text-align: center;
+           background: var(--surface-2); transition: transform .12s, box-shadow .12s; }
+.cal-day:not(:disabled):active { transform: scale(.95); }
+.cal-day .n { font-size: 12.5px; font-weight: 600; color: var(--muted); line-height: 1; }
+.cal-day .v { font-size: 11.5px; letter-spacing: -.01em; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); line-height: 1.1;
+              white-space: nowrap; overflow: hidden; max-width: 100%; }
+.cal-day .v.in { color: var(--inc); font-weight: 700; }
+.cal-day .dots { height: 4px; display: flex; gap: 2px; justify-content: center; }
+.cal-day .dots i { width: 4px; height: 4px; border-radius: 2px; background: var(--inc); }
+.cal-day.blank { background: transparent; }
+.cal-day.future { opacity: .4; }
+.cal-day.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-day.today .n { color: var(--accent-text); }
+.cal-day.sel { box-shadow: 0 0 0 2px var(--text); z-index: 1; }
+.cal-pop { position: relative; margin-top: 8px; border-radius: 16px; background: var(--surface); box-shadow: 0 8px 28px rgba(40,30,20,.16);
+           border: 1px solid var(--line); overflow: hidden; animation: pop .16s ease-out; }
+:root[data-theme="dark"] .cal-pop { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+.cal-pop .caret { position: absolute; top: -7px; width: 14px; height: 14px; background: var(--surface); border-left: 1px solid var(--line);
+                  border-top: 1px solid var(--line); transform: translateX(-50%) rotate(45deg); }
+.cal-pop .ph { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 12px 14px 8px; }
+.cal-pop .ph b { font-size: 15px; }
+.cal-pop .ph span { font-size: 13px; color: var(--muted); }
+.cal-pop .row { min-height: 54px; padding: 10px 14px; }
+.cal-pop .row:first-of-type { border-top: 1px solid var(--line); }
+.cal-pop .none { padding: 4px 14px 14px; color: var(--muted); font-size: 14px; }
+.cal-pop .expand { display: block; width: 100%; padding: 11px; border-top: 1px solid var(--line); color: var(--accent-text); font-weight: 600; font-size: 14px; }
+.cal-legend { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 12px; }
+.cal-legend i { width: 14px; height: 10px; border-radius: 3px; display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .cal-pop { animation: none; } }
 </style>
 </head>
 <body>
@@ -294,8 +409,9 @@ async function callTool(name, args = {}) {
   const res = await Bridge.request("tools/call", { name, arguments: args });
   const text = (res && res.content || []).filter(c => c.type === "text").map(c => c.text).join("\n");
   if (!res || res.isError) {
-    const err = new Error(text.replace(/^[a-z_]+: /, "") || "Something went wrong.");
-    err.code = (text.match(/^([a-z_]+): /) || [])[1];
+    const clean = text.replace(/^Error executing tool \S+: /, "");          // the SDK's wrapper, not for people
+    const err = new Error(clean.replace(/^[a-z_]+: /, "") || "Something went wrong.");
+    err.code = (clean.match(/^([a-z_]+): /) || [])[1];
     throw err;
   }
   const sc = res.structuredContent;
@@ -308,21 +424,26 @@ async function callTool(name, args = {}) {
    ========================================================================== */
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const TZ = "Europe/Amsterdam";
-const eur = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR" });
+const FMT = {};
+const fmtOf = (cur) => FMT[cur] || (FMT[cur] = ((f) => ({ format: (n) => f.format(n).replace("US$", "$") }))(
+  new Intl.NumberFormat("nl-NL", { style: "currency", currency: cur || "EUR" })));
+let CUR = "EUR";            // the currency of the screen being drawn (set in render)
+const isMoney = (a) => a.unit === "EUR" || a.unit === "USD";
 const MINUS = "−";
 /** Formats a server amount (exact string). sign: "+", "−" or "" (the server decides it). */
-function money(s, sign = "") {
+function money(s, sign = "", cur = CUR) {
   const neg = String(s).trim().startsWith("-");
-  const shown = eur.format(Math.abs(parseFloat(s || "0")));
+  const shown = fmtOf(cur).format(Math.abs(parseFloat(s || "0")));
   const sg = sign || (neg ? MINUS : "");
   return (sg ? sg + " " : "") + shown;
 }
-function heroMoney(s) {
+function heroMoney(s, cur = CUR) {
   const neg = String(s).trim().startsWith("-");
-  const parts = eur.format(Math.abs(parseFloat(s || "0"))).split(",");
+  const parts = fmtOf(cur).format(Math.abs(parseFloat(s || "0"))).split(",");
   return `${neg ? MINUS + " " : ""}${esc(parts[0])}<span class="cents">,${esc(parts[1] || "00")}</span>`;
 }
-const short = (s) => eur.format(Math.abs(parseFloat(s || "0"))).replace(/,00$/, "");
+const short = (s, cur = CUR) => fmtOf(cur).format(Math.abs(parseFloat(s || "0"))).replace(/,00$/, "");
+const SYM = { EUR: "€", USD: "$" };
 const todayISO = () => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
 const dt = (iso) => new Date(iso + "T12:00:00");
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -418,6 +539,8 @@ const SVG = {
   spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
   expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
 };
 const TYPE_LABEL = { expense: "Expense", income: "Income", refund: "Refund", transfer: "Transfer", opening: "Starting balance", revaluation: "Value update" };
@@ -429,6 +552,8 @@ const S = {
   host: {}, view: "home", data: null, loading: false, error: null,
   from: null, to: null, preset: "month", account: "", limit: 150,
   insight: "spending", openCat: null, bar: null,
+  x: { key: null, data: null, error: null },   // data of the current tab (plans, goals, work, investment)
+  planFilter: "month", goalMonth: null, range: "3m", editNotes: false,
   screen: null,   // null = main | {kind: "accounts"|"period"|"search"|"form"|"detail"|"acct-form"|"confirm"|"ask"}
   toast: null,
 };
@@ -474,35 +599,87 @@ const $app = document.getElementById("app");
 const q = (s) => $app.querySelector(s), qa = (s) => [...$app.querySelectorAll(s)];
 
 function render() {
+  const sc = S.screen;
+  CUR = (sc && sc.data && sc.data.currency) || (sc && sc.cur) || (S.account && S.data && S.data.currency) || "EUR";
   $app.innerHTML = S.screen ? renderScreen() : renderMain();
   if (S.toast) {
     $app.insertAdjacentHTML("beforeend", `<div class="toast fade"><span>${esc(S.toast.text)}</span>${S.toast.undo ? '<button id="undo">Undo</button>' : ""}</div>`);
     const u = q("#undo"); if (u) u.onclick = () => { const f = S.toast.undo; S.toast = null; f(); };
   }
+  $app.onclick = null;
   S.screen ? bindScreen() : bindMain();
   reportSize();
+  if (!S.screen && S.data) ensureExtra();
+}
+
+/* The extra data a tab needs (plans, goals, work numbers, investment), loaded once per tab + account. */
+function extraSpec() {
+  const k = currentKind(), a = S.account;
+  if (!a) return null;
+  if (k === "investment" && (S.view === "home" || S.view === "about")) return { tool: "app_investment", args: { account: a, range: S.range } };
+  if (k === "work" && (S.view === "home" || S.view === "insights")) return { tool: "app_work", args: { account: a, date_from: S.from, date_to: S.to } };
+  if (S.view === "plans") return { tool: "list_planned_payments", args: { account: a } };
+  if (S.view === "goals") return { tool: "list_goals", args: S.goalMonth ? { account: a, month: S.goalMonth } : { account: a } };
+  return null;
+}
+async function ensureExtra(force) {
+  const spec = extraSpec(); if (!spec) return;
+  const key = spec.tool + JSON.stringify(spec.args);
+  if (!force && S.x.key === key) return;
+  S.x = { key, data: force && S.x.key === key ? S.x.data : null, error: null };
+  try { const d = await callTool(spec.tool, spec.args); if (S.x.key === key) S.x.data = d; }
+  catch (e) { if (S.x.key === key) S.x.error = e.message; }
+  if (S.x.key === key && !S.screen) render();
+}
+const refresh = () => { ensureExtra(true); load({ quiet: true }); };
+const xWait = () => S.x.error ? `<div class="msg err">${esc(S.x.error)}</div>` : `<div class="skel" style="height:120px;margin-top:12px"></div><div class="skel" style="height:220px;margin-top:12px"></div>`;
+
+/* Each kind of account has its own tabs. "All accounts", savings and other keep Home + Insights. */
+const KIND_TABS = {
+  spending: [["home", "Home"], ["plans", "Plans"], ["goals", "Goals"], ["insights", "Insights"]],
+  work: [["home", "Home"], ["goals", "Goals"], ["insights", "Insights"]],
+  investment: [["home", "Home"], ["about", "About"]],
+  savings: [["home", "Home"], ["insights", "Insights"]],
+  other: [["home", "Home"], ["insights", "Insights"]],
+};
+const KIND_LABEL_ACCT = { spending: "Main account", savings: "Savings", work: "Work", investment: "Investment", other: "Other" };
+function currentKind() {
+  const a = S.account && S.data && S.data.accounts.find(x => x.name === S.account);
+  return (a && a.kind) || "other";
+}
+function tabs() {
+  const list = KIND_TABS[currentKind()] || KIND_TABS.other;
+  if (!list.some(([k]) => k === S.view)) S.view = "home";      // the tab doesn't exist for this account
+  return list;
 }
 
 function topBar() {
   const canFull = (S.host.availableDisplayModes || []).includes("fullscreen") && S.host.displayMode !== "fullscreen";
   return `<div class="top">
-    <button class="pill" id="acct">${S.account ? acctIcon(S.account, 22) : "💶"} ${esc(S.account || "All accounts")} <span class="muted">▾</span></button>
+    <button class="pill" id="acct">${S.account ? acctIcon(S.account, 22) : ""} ${esc(S.account || "All accounts")} <span class="muted">▾</span></button>
     <span style="flex:1"></span>
+    <button class="icon" id="calbtn" aria-label="Calendar">${SVG.cal}</button>
     <button class="icon" id="search" aria-label="Search">${SVG.search}</button>
     <button class="icon" id="askbtn" aria-label="Ask Claude">${SVG.spark}</button>
     ${canFull ? `<button class="icon" id="full" aria-label="Full screen">${SVG.expand}</button>` : ""}
   </div>
-  <div class="seg" role="tablist">
-    <button data-view="home" class="${S.view === "home" ? "on" : ""}">Home</button>
-    <button data-view="insights" class="${S.view === "insights" ? "on" : ""}">Insights</button>
-  </div>`;
+  ${S.account ? `<div class="seg" role="tablist">
+    ${tabs().map(([k, l]) => `<button role="tab" data-view="${k}" class="${S.view === k ? "on" : ""}">${l}</button>`).join("")}
+  </div>` : ""}`;
 }
 
 function renderMain() {
   const d = S.data;
   if (!d) return topBar() + (S.error ? errorBox() : skeleton());
-  return topBar() + (S.error ? errorBox() : "") + `<div>${S.view === "home" ? renderHome(d) : renderInsights(d)}</div>`;
+  const bar = topBar();      // decides S.view first (a tab may not exist for this account)
+  const k = currentKind();
+  if (!S.account) return bar + (S.error ? errorBox() : "") + renderOverview(d);
+  const body = S.view === "home" ? (k === "investment" ? renderInvestHome(d) : renderHome(d))
+    : S.view === "insights" ? (k === "work" ? renderWorkInsights(d) : renderInsights(d))
+    : S.view === "plans" ? renderPlans() : S.view === "goals" ? renderGoals() : renderAbout();
+  return bar + (S.error ? errorBox() : "") + `<div>${body}</div>`;
 }
+const soon = (e, title, text) => `<div class="card soon fade"><div class="e">${e}</div><b>${esc(title)}</b><p>${esc(text)}</p></div>`;
 const skeleton = () => `<div class="skel" style="height:170px;margin-top:12px"></div><div class="skel" style="height:40px;margin-top:14px;width:70%"></div><div class="skel" style="height:240px;margin-top:14px"></div>`;
 const errorBox = () => `<div class="msg err">${esc(S.error)} <button class="link" id="retry">Try again</button></div>`;
 
@@ -511,48 +688,55 @@ function comparison(now, prev, kind) {
   const a = parseFloat(now), b = parseFloat(prev);
   if (b <= 0) return "";
   const pct = Math.round((a - b) / b * 100);
-  const vs = esc(fmt(S.data.prev_from, { month: "short" }));
+  const vs = esc(rangeLabel(S.data.prev_from, S.data.prev_to));
   if (pct === 0) return `<span class="delta">same as ${vs}</span>`;
   const good = kind === "spending" ? pct < 0 : pct > 0;
   return `<span class="delta ${good ? "good" : "bad"}">${pct > 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs ${vs}</span>`;
 }
 
+function renderOverview(d) {
+  const row = (name, sub, value, pct, kid, pick, cur = "EUR") => `<button class="list-btn ${kid ? "in-folder" : ""}" ${pick ? `data-pick="${esc(pick)}"` : ""} style="display:block">
+      <div style="display:flex;gap:12px;align-items:center">${pick ? acctIcon(name) : "<span>📁</span>"}<span class="mid"><div class="title">${esc(name)}</div>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span>
+        <span class="r">${esc(money(value, "", cur))}</span><span class="pct">${pct}%</span></div>
+      <div class="share" style="margin-left:${kid ? 48 : 48}px"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div></button>`;
+  const val = (a) => isMoney(a) ? a.balance : a.value || "0";
+  const loose = d.accounts.filter(a => !folderOf(a)).map(a => row(a.name, KIND_LABEL_ACCT[a.kind], val(a), a.share_pct || 0, false, a.name, a.currency)).join("");
+  const folders = d.account_groups.map(g => row(g.name, `${g.accounts.length} accounts`, g.total_eur, g.share_pct, false, null)
+    + d.accounts.filter(a => folderOf(a) === g.name).map(a => row(a.name, !isMoney(a) ? `${a.balance_units} ${a.unit}` : "", val(a), a.share_pct || 0, true, a.name, a.currency)).join("")).join("");
+  return `<div class="card hero" style="margin-top:12px">
+    <div class="label">All accounts</div>
+    <div class="big num">${d.total_complete ? "" : "≈ "}${heroMoney(d.total_eur, "EUR")}</div>
+    <div class="sub">${d.total_complete ? "where your money is" : "≈ a coin price or the dollar rate is missing right now"}</div>
+  </div>
+  <div class="card" style="overflow:hidden;margin-top:12px">${loose}${folders}</div>`;
+}
+
 function renderHome(d) {
-  const h = d.hero, s = d.safe_to_spend;
-  const coins = h.coins.map(c => `${c.units} ${c.unit}`).join(", ");
-  const subParts = [];
-  if (!d.account) subParts.push(h.accounts_count === 1 ? "in 1 account" : `in ${h.accounts_count} accounts`);
-  if (coins && !d.account) subParts.push("plus " + coins);
+  const h = d.hero, s = d.safe_to_spend, work = currentKind() === "work";
   const neg = h.balance_eur != null && String(h.balance_eur).startsWith("-");
-  const quick = d.quick_categories.slice(0, 5);
+  const coins = h.coins.map(c => `${c.units} ${c.unit}`).join(", ");
+  const sub = !d.account && h.coins_value_eur ? `incl. coins ${short(h.coins_value_eur)}` : coins ? "+ " + coins : "";
+  const result = parseFloat(d.income_eur) - parseFloat(d.spending_eur);
+  const figures = work
+    ? `<span>profit <span class="${result >= 0 ? "in" : "out"} num">${esc(money(String(result), result >= 0 ? "+" : MINUS))}</span></span>`
+    : `<span>spent <span class="out num">${esc(short(d.spending_eur))}</span></span><span>· received <span class="in num">${esc(short(d.income_eur))}</span></span>`;
   return `
   <div class="card hero" style="margin-top:12px">
-    <div class="label">${d.account ? esc(d.account) : "You have"}</div>
+    <div class="label">${d.account ? "Balance" : "All accounts"}</div>
     ${h.balance_eur != null ? `<div class="big num ${neg ? "neg" : ""}">${heroMoney(h.balance_eur)}</div>` : `<div class="big num">${esc(coins)}</div>`}
-    ${subParts.length ? `<div class="sub">${esc(subParts.join(" · "))}</div>` : ""}
+    ${sub ? `<div class="sub">${esc(sub)}</div>` : ""}
     ${s ? safeBox(s) : ""}
-    <button class="period-line" id="period">
-      <span class="when">${esc(rangeLabel(d.date_from, d.date_to))} <span class="chev">▾</span></span>
-      <span>spent <span class="out num">${esc(short(d.spending_eur))}</span></span>${comparison(d.spending_eur, d.prev_spending_eur, "spending")}
-      <span>· received <span class="in num">${esc(short(d.income_eur))}</span></span>
-    </button>
+    <button class="period-line" id="period"><span class="when">${esc(rangeLabel(d.date_from, d.date_to))} <span class="chev">▾</span></span>${figures}</button>
   </div>
-  <div class="adds">
-    <button class="chip primary" id="add">＋ Add</button>
-    ${quick.map(c => `<button class="chip" data-quick="${esc(c)}">${chipIcon(c)} ${esc(c)}</button>`).join("")}
-  </div>
+  ${work ? workGoalCard() : ""}
+  <div class="add-wrap"><button class="add-btn" id="add">＋ Add</button></div>
   ${renderList(d.transactions, d)}
   ${d.has_more ? `<button class="more" id="more">Show more</button>` : ""}`;
 }
 
 function safeBox(s) {
-  const over = parseFloat(s.spent_today_eur) > parseFloat(s.per_day_eur);
-  const today = parseFloat(s.spent_today_eur) === 0 ? `Nothing spent today yet`
-    : over ? `Today ${esc(money(s.spent_today_eur))} · ${esc(money(String(parseFloat(s.spent_today_eur) - parseFloat(s.per_day_eur))))} above the plan — fine, it evens out`
-    : `Today ${esc(money(s.spent_today_eur))} of ${esc(money(s.per_day_eur))} · ${esc(money(s.left_today_eur))} left`;
-  return `<button class="safe" id="plan"><b class="num">${esc(money(s.per_day_eur))} a day</b> ${s.is_custom ? "· your plan" : "safe to spend"} · ${s.days_left} ${s.days_left === 1 ? "day" : "days"} left <span style="opacity:.7">✎</span>
-    <small>${today}</small>
-    <small style="opacity:.75">${s.days_of_data < 14 ? "Few records yet, so the usual daily amount is rough" : `You usually spend ${esc(money(s.avg_per_day_eur))} a day`} · ${esc(s.account)}</small></button>`;
+  return `<button class="safe" id="plan"><span><b class="num">${esc(short(s.per_day_eur))}</b> a day · ${s.days_left} ${s.days_left === 1 ? "day" : "days"} left</span>
+    <span class="today num">Today ${esc(short(s.spent_today_eur))}</span></button>`;
 }
 
 function renderList(list, d, opts = {}) {
@@ -567,9 +751,7 @@ function renderList(list, d, opts = {}) {
     const tot = totals[g.day];
     const right = tot ? [parseFloat(tot.income_eur) ? `<span class="in">${esc(money(tot.income_eur, "+"))}</span>` : "",
                          parseFloat(tot.spent_eur) ? esc(money(tot.spent_eur, parseFloat(tot.spent_eur) < 0 ? "+" : MINUS)) : ""].filter(Boolean).join(" · ") : "";
-    const above = tot && tot.above_plan_by_eur && parseFloat(tot.above_plan_by_eur) >= 0.5
-      ? `<span class="above num">${esc(short(tot.above_plan_by_eur))} above plan</span>` : "";
-    return `<div class="dayhead"><span>${esc(dayLabel(g.day))}${above}</span><span class="tot num">${right}</span></div>
+    return `<div class="dayhead"><span>${esc(dayLabel(g.day))}</span><span class="tot num">${right}</span></div>
       <div class="card rows">${g.list.map(rowHtml).join("")}</div>`;
   }).join("");
 }
@@ -578,14 +760,14 @@ function rowView(t) {
   let title = t.category || TYPE_LABEL[t.type];
   const sub = [];
   if (t.type === "transfer") title = `${t.account} → ${t.to_account}`;
+  if (t.type === "transfer" && t.unit && S.account && (S.account === t.to_account || S.account === t.account) && currentKind() === "investment")
+    { title = S.account === t.to_account ? "Buy" : "Sell"; sub.push(S.account === t.to_account ? "from " + t.account : "to " + t.to_account); }
   if (t.type === "opening") title = `Starting balance · ${t.account}`;
   if (t.type === "revaluation") title = `Value update · ${t.account}`;
-  if (t.type === "refund") sub.push("money back");
   if (t.merchant && t.merchant.toLowerCase() !== String(t.category || "").toLowerCase()) sub.push(t.merchant);
   if (t.note) sub.push(t.note);
   if (t.items_count) sub.push(`${t.items_count} items`);
-  if (!t.counts && (t.type === "expense" || t.type === "income")) sub.push("not counted as spending or income");
-  if (t.type === "transfer" && !S.account) sub.push("between your accounts");
+  if (!t.counts && (t.type === "expense" || t.type === "income")) sub.push("not counted");
   const kind = t.type === "transfer" || t.type === "opening" || t.type === "revaluation" ? t.type : null;
   const units = t.units && t.unit ? ` <span class="muted" style="font-weight:500">${esc(t.units)} ${esc(t.unit)}</span>` : "";
   return { title, sub: sub.join(" · "), kind, amount: esc(money(t.amount_eur, t.sign)) + units };
@@ -655,7 +837,7 @@ function catHtml(g, spending) {
     <div class="bar"><i style="width:${Math.max(0, Math.min(100, g.pct))}%;background:${color}"></i></div>
     ${open ? `<div class="open-cat">
       ${g.kids.map(k => `<div class="kid"><span>${chipIcon(k.category)} ${esc(k.category)} · ${k.count}×</span><b class="num">${esc(money(k.amount_eur))}</b></div>`).join("")}
-      <div class="acts"><button class="link" data-records="${esc(g.name)}">Show records</button>
+      <div class="acts">${g.name !== "No category" ? `<button class="link" data-records="${esc(g.name)}">Show records</button>` : ""}
       ${spending ? `<button class="link" data-why="${esc(g.name)}">Ask Claude why ↗</button>` : ""}</div></div>` : ""}
   </div>`;
 }
@@ -664,6 +846,7 @@ function bindMain() {
   const on = (sel, fn) => { const el = q(sel); if (el) el.onclick = fn; };
   on("#acct", () => open({ kind: "accounts" }));
   on("#search", () => open({ kind: "search", text: "", results: null }));
+  on("#calbtn", () => openCalendar());
   on("#askbtn", () => open({ kind: "ask" }));
   on("#period", () => open({ kind: "period" }));
   on("#plan", () => openPlan());
@@ -674,7 +857,9 @@ function bindMain() {
   on("#more", () => { S.limit += 150; load({ quiet: true }); });
   on("#ask-period", () => ask(`Look at my ${S.insight === "spending" ? "spending" : "income"}${S.account ? " on " + S.account : ""} for ${rangeLabel(S.data.date_from, S.data.date_to)} and tell me what stands out and what I could do better.`));
   on("#full", async () => { try { const r = await Bridge.request("ui/request-display-mode", { mode: "fullscreen" }); S.host.displayMode = r.mode; render(); } catch {} });
-  qa("[data-view]").forEach(b => b.onclick = () => { S.view = b.dataset.view; render(); });
+  qa("[data-view]").forEach(b => b.onclick = () => { S.view = b.dataset.view; S.editNotes = false; render(); });
+  bindExtra();
+  if (!S.account) bindAcctList();
   qa("[data-ins]").forEach(b => b.onclick = () => { S.insight = b.dataset.ins; S.openCat = null; S.bar = null; render(); });
   qa("[data-quick]").forEach(b => b.onclick = () => openForm(null, b.dataset.quick));
   qa("[data-tx]").forEach(b => b.onclick = () => openDetail(+b.dataset.tx));
@@ -683,7 +868,7 @@ function bindMain() {
     if (e.target.closest("[data-records],[data-why]")) return;
     S.openCat = S.openCat === b.dataset.cat ? null : b.dataset.cat; render();
   });
-  qa("[data-records]").forEach(b => b.onclick = () => open({ kind: "search", text: "", category: b.dataset.records, results: null, autorun: true }));
+  qa("[data-records]").forEach(b => b.onclick = () => open({ kind: "search", text: "", category: b.dataset.records, from: S.data.date_from, to: S.data.date_to, results: null, autorun: true }));
   qa("[data-why]").forEach(b => b.onclick = () => ask(`Why did my spending on ${b.dataset.why} change in ${rangeLabel(S.data.date_from, S.data.date_to)} compared with the same days of the month before? Look at the records and explain.`));
 }
 
@@ -699,7 +884,8 @@ function renderScreen() {
   const s = S.screen;
   const r = { accounts: renderAccounts, period: renderPeriod, search: renderSearch, ask: renderAsk, form: renderForm,
               detail: renderDetail, "acct-form": renderAcctForm, confirm: renderConfirm, plan: renderPlan,
-              "group-form": renderGroupForm, cats: renderCats, "cat-form": renderCatForm }[s.kind];
+              "group-form": renderGroupForm, cats: renderCats, "cat-form": renderCatForm, "cat-pick": renderCatPick, calendar: renderCalendar, "plan-form": renderPlanForm, "plan-pay": renderPlanPay,
+              "goal-form": renderGoalForm, "coin-form": renderCoinForm }[s.kind];
   return `<div>${r(s)}</div>`;
 }
 function bindScreen() {
@@ -708,7 +894,8 @@ function bindScreen() {
   qa('[data-act="back"]').forEach(b => b.onclick = () => { S.screen = s.back || null; render(); });
   ({ accounts: bindAccounts, period: bindPeriod, search: bindSearch, ask: bindAsk, form: bindForm, detail: bindDetail,
      "acct-form": bindAcctForm, confirm: bindConfirm, plan: bindPlan, "group-form": bindGroupForm, cats: bindCats,
-     "cat-form": bindCatForm })[s.kind](s);
+     "cat-form": bindCatForm, "cat-pick": bindCatPick, calendar: bindCalendar, "plan-form": bindPlanForm, "plan-pay": bindPlanPay,
+     "goal-form": bindGoalForm, "coin-form": bindCoinForm })[s.kind](s);
   if (!s.focused) {
     const f = q("[autofocus]");
     if (f) { f.focus(); s.focused = true; }
@@ -720,39 +907,43 @@ const closedFolders = new Set();
 function acctRow(a, inFolder) {
   return `<button class="list-btn ${inFolder ? "in-folder" : ""}" data-pick="${esc(a.name)}"><span class="check">${a.name === S.account ? "✓" : ""}</span>
       ${acctIcon(a.name)}
-      <span class="mid"><div class="title">${esc(a.name)}</div><div class="sub">${esc([a.is_default_expense ? "daily spending" : "", a.is_default_income ? "income arrives here" : "", a.description || ""].filter(Boolean).join(" · "))}</div></span>
-      <span class="r">${a.unit === "EUR" ? esc(money(a.balance_eur)) : `${esc(a.balance_units)} ${esc(a.unit)}<small>${esc(money(a.net_invested_eur))} put in</small>`}</span></button>`;
+      <span class="mid"><div class="title">${esc(a.name)}</div><div class="sub">${esc(!isMoney(a) ? `${a.balance_units} ${a.unit}` : (KIND_LABEL_ACCT[a.kind] || "") + (a.currency !== "EUR" ? " · " + a.currency : ""))}</div></span>
+      <span class="r">${isMoney(a) ? esc(money(a.balance, "", a.currency)) : a.value != null ? `${esc(money(a.value, "", a.currency))}<small>${esc(short(a.balance, a.currency))} put in</small>` : `${esc(a.balance_units)} ${esc(a.unit)}`}</span>
+      ${S.acctEdit ? `<span class="aedit" data-acct-edit="${esc(a.name)}" role="button" aria-label="Edit ${esc(a.name)}">✎</span>` : ""}</button>`;
 }
-function renderAccounts() {
-  const d = S.data, all = !S.account;
-  const loose = d.accounts.filter(a => !a.group_name);
-  return sheetTop("Accounts") + `<div class="card" style="overflow:hidden">
-    <button class="list-btn" data-pick=""><span class="check">${all ? "✓" : ""}</span><span class="ic" style="background:var(--surface-2)">💶</span><span class="mid"><div class="title">All accounts</div><div class="sub">euro accounts together</div></span>
-      <span class="r">${d.hero && !S.account ? esc(money(d.hero.balance_eur)) : ""}</span></button>
-    ${d.account_groups.map(g => {
-      const open = !closedFolders.has(g.name);
-      return `<div class="folder" role="button" tabindex="0" data-folder="${esc(g.name)}"><span class="chev ${open ? "open" : ""}">▶</span><span>📁</span><span class="fname">${esc(g.name)} <span class="kind">· ${g.accounts.length}</span></span>
-        <span class="ftot">${esc(money(g.total_eur))}</span><button class="fedit" data-folder-edit="${esc(g.name)}" aria-label="Edit group">⋯</button></div>
-        ${open ? d.accounts.filter(a => a.group_name === g.name).map(a => acctRow(a, true)).join("") : ""}`;
-    }).join("")}
-    ${loose.length && d.account_groups.length ? `<div class="folder" style="cursor:default"><span class="chev"></span><span class="fname muted" style="font-weight:600">Not in a group</span></div>` : ""}
-    ${loose.map(a => acctRow(a, false)).join("")}
-  </div>
-  <div class="btns two"><button class="btn ghost" id="new-acct">＋ Account</button><button class="btn ghost" id="new-group">＋ Group</button></div>
-  <div class="btns ${S.account ? "two" : ""}" style="margin-top:10px">${S.account ? `<button class="btn ghost" id="edit-acct">Edit ${esc(S.account)}</button>` : ""}<button class="btn ghost" id="cats-btn">Categories</button></div>
-  <div class="note">Groups work like folders: tap one to open or close it.</div>`;
+const folderOf = (a) => a.group_name || (a.kind === "investment" ? "Investments" : null);
+function acctList(d) {
+  return d.accounts.filter(a => !folderOf(a)).map(a => acctRow(a, false)).join("") + d.account_groups.map(g => {
+    const open = !closedFolders.has(g.name);
+    return `<div class="folder" role="button" tabindex="0" data-folder="${esc(g.name)}"><span class="chev ${open ? "open" : ""}">▶</span><span>📁</span><span class="fname">${esc(g.name)} <span class="kind">· ${g.accounts.length}</span></span>
+      <span class="ftot">${esc(money(g.total_eur, "", "EUR"))}</span><button class="fedit" data-folder-edit="${esc(g.name)}" aria-label="Edit group">⋯</button></div>
+      ${open ? d.accounts.filter(a => folderOf(a) === g.name).map(a => acctRow(a, true)).join("") : ""}`;
+  }).join("");
 }
-function bindAccounts() {
-  qa("[data-pick]").forEach(b => b.onclick = () => { S.account = b.dataset.pick; S.limit = 150; S.screen = null; load(); });
+function bindAcctList() {
+  qa("[data-pick]").forEach(b => b.onclick = (e) => {
+    const ed = e.target.closest("[data-acct-edit]");
+    if (ed) return openAcctForm(S.data.accounts.find(a => a.name === ed.dataset.acctEdit));
+    S.account = b.dataset.pick; S.chosen = true; S.limit = 150; S.screen = null; S.view = "home"; load(); });
   qa("[data-folder]").forEach(b => b.onclick = (e) => {
     if (e.target.closest("[data-folder-edit]")) return;
     const n = b.dataset.folder; closedFolders.has(n) ? closedFolders.delete(n) : closedFolders.add(n); render();
   });
   qa("[data-folder-edit]").forEach(b => b.onclick = () => openGroupForm(b.dataset.folderEdit));
+}
+function renderAccounts() {
+  const d = S.data, all = !S.account;
+  return `<div class="sheet-top"><button class="icon" data-act="close" aria-label="Close">${SVG.x}</button><h2>Accounts</h2>
+      <button class="icon" id="acct-edit-mode" aria-label="Edit accounts" style="color:${S.acctEdit ? "var(--accent-ink);background:var(--accent)" : "var(--accent-text)"}">✎</button></div>
+  <button class="total-line" data-pick=""><span>All accounts · total ${all ? "✓" : ""}</span><span><b>${d.total_complete ? "" : "≈ "}${esc(money(d.total_eur, "", "EUR"))}</b> ›</span></button>
+  <div class="card" style="overflow:hidden">${acctList(d)}</div>
+  <div class="btns two"><button class="btn ghost" id="new-acct">＋ Account</button><button class="btn ghost" id="new-group">＋ Group</button></div>`;
+}
+function bindAccounts() {
+  bindAcctList();
   q("#new-acct").onclick = () => openAcctForm();
   q("#new-group").onclick = () => openGroupForm();
-  q("#cats-btn").onclick = () => open({ kind: "cats", back: { kind: "accounts" } });
-  const e = q("#edit-acct"); if (e) e.onclick = () => openAcctForm(S.data.accounts.find(a => a.name === S.account));
+  q("#acct-edit-mode").onclick = () => { S.acctEdit = !S.acctEdit; render(); };
 }
 
 /* group form: name + which accounts are in it */
@@ -798,20 +989,15 @@ function renderPlan(p) {
   const s = S.data.safe_to_spend;
   return sheetTop("Daily plan") + `
   ${p.error ? `<div class="msg err">${esc(p.error)}</div>` : ""}
-  <div class="card explain">
-    <div>Calculated: <b>${esc(money(s.balance_eur))}</b> on ${esc(s.account)} ÷ <b>${s.days_left}</b> days left (today included) = <b>${esc(money(s.calculated_per_day_eur))} a day</b>. Spending that much a day brings the card to zero on the last day of the month.</div>
-    <div style="margin-top:8px" class="muted">You usually spend ${esc(money(s.avg_per_day_eur))} a day on everyday things.</div>
-  </div>
-  <div class="label">Your own plan per day</div>
   <div class="card"><div class="plan-input"><span class="muted">€</span><input id="plan-in" inputmode="decimal" placeholder="${esc(String(s.calculated_per_day_eur).replace(".", ","))}" value="${esc(p.value)}" autofocus aria-label="Daily plan"></div></div>
-  <div class="note">Days above the plan get a small note in the list. Rent and one-offs don't count, only everyday spending.</div>
-  <div class="btns ${s.is_custom ? "two" : ""}">${s.is_custom ? `<button class="btn ghost" id="plan-auto">Use calculated</button>` : ""}<button class="btn primary" id="plan-save" ${p.busy ? "disabled" : ""}>${p.busy ? "Saving…" : "Save plan"}</button></div>`;
+  <div class="note">Suggested: ${esc(money(s.calculated_per_day_eur))} a day${parseFloat(s.planned_left_eur) ? ` · ${esc(short(s.planned_left_eur))} set aside for planned payments` : ""}</div>
+  <div class="btns ${s.is_custom ? "two" : ""}">${s.is_custom ? `<button class="btn ghost" id="plan-auto">Use suggested</button>` : ""}<button class="btn primary" id="plan-save" ${p.busy ? "disabled" : ""}>${p.busy ? "Saving…" : "Save"}</button></div>`;
 }
 function bindPlan(p) {
   const s = S.data.safe_to_spend;
   const save = async (value) => {
     p.busy = true; render();
-    try { await callTool("update_account", { name: s.account, daily_plan_eur: value }); S.screen = null; toast(value === "0" ? "Back to the calculated amount" : "Plan saved"); load({ quiet: true }); }
+    try { await callTool("update_account", { name: s.account, daily_plan_eur: value }); S.screen = null; toast(value === "0" ? "Plan reset" : "Saved"); load({ quiet: true }); }
     catch (e) { p.busy = false; p.error = e.message; render(); }
   };
   q("#plan-save").onclick = () => { p.value = q("#plan-in").value; const v = cleanAmount(p.value); if (!v) { p.error = "Enter an amount, like 30"; return render(); } save(v); };
@@ -823,7 +1009,7 @@ function bindPlan(p) {
 const KIND_LABEL = { regular: "Everyday spending", structural: "Counts, but not daily (rent, travel)", excluded: "Not spending or income (loans)" };
 function renderCats(s) {
   const cats = S.data.categories, tops = cats.filter(c => !c.parent);
-  const row = (c, kid) => `<button class="list-btn ${kid ? "in-folder" : ""}" data-cat-edit="${esc(c.name)}">${icon(c.name)}<span class="mid"><div class="title">${esc(c.name)}</div>${c.kind !== "regular" ? `<div class="sub">${esc(KIND_LABEL[c.kind])}</div>` : ""}</span><span class="r muted">›</span></button>`;
+  const row = (c, kid) => `<button class="list-btn ${kid ? "in-folder" : ""}" data-cat-edit="${esc(c.name)}">${icon(c.name)}<span class="mid"><div class="title">${esc(c.name)}</div>${c.side === "income" || c.kind !== "regular" ? `<div class="sub">${esc([c.side === "income" ? "Income" : "", c.kind !== "regular" ? KIND_LABEL[c.kind] : ""].filter(Boolean).join(" · "))}</div>` : ""}</span><span class="r muted">›</span></button>`;
   return sheetTop("Categories", !!s.back) + `
   <div class="btns" style="margin:0 0 12px"><button class="btn ghost" id="cat-new">＋ New category</button></div>
   <div class="card" style="overflow:hidden">${tops.map(t => {
@@ -838,9 +1024,39 @@ function bindCats() {
   qa("[data-cat-edit]").forEach(b => b.onclick = () => openCatForm(S.data.categories.find(c => c.name === b.dataset.catEdit)));
 }
 const ICON_SET = ["🛒","🧺","🥐","☕","🍜","🍕","🍣","🥗","🍺","🍷","🚆","🚕","🚲","⛽","🅿️","✈️","🏠","🛋️","💡","🔧","🧹","🧴","💊","🩺","🦷","💈","👕","👟","🛍️","🎁","📱","💻","🎮","🎬","🎵","📚","🎓","🏋️","⚽","🐾","👶","🔁","🧾","🏦","💼","💰","📈","🤝","❤️","🌱","🎉","🧳","🏥","🚿","📦","✂️","🧠","❔","⚡","⭐"];
-function openCatForm(c) {
-  const v = c ? { name: c.name, icon: c.icon || "", parent: c.parent || "", kind: c.kind } : { name: "", icon: "", parent: "", kind: "regular" };
-  S.screen = { kind: "cat-form", v, original: c || null, back: { kind: "cats" } };
+const closedCats = new Set();
+function renderCatPick(s) {
+  const cats = S.data.categories.filter(c => fits(c, s.side)), tops = cats.filter(c => !c.parent || !cats.some(p => p.name === c.parent));
+  const sel = s.form.v.category;
+  const row = (c, kid, hasKids) => `<button class="list-btn ${kid ? "in-folder" : ""}" data-cp="${esc(c.name)}" ${kid ? 'style="padding-left:40px"' : ""}>${icon(c.name, null, 30)}
+      <span class="mid"><div class="title" style="font-weight:${kid ? 500 : 600}">${esc(c.name)}</div></span>
+      <span class="r">${s.edit ? `<span class="muted">✎</span>` : c.name === sel ? `<span class="check">✓</span>` : ""}</span>
+      ${hasKids ? `<span class="muted" data-cp-fold="${esc(c.name)}" style="padding:6px 2px 6px 10px">${closedCats.has(c.name) ? "▸" : "▾"}</span>` : ""}</button>`;
+  return `<div class="sheet-top"><button class="icon" data-act="back" aria-label="Close">${SVG.x}</button><h2>Category</h2>
+      <button class="icon" id="cp-new" aria-label="New category" style="color:var(--accent-text);font-size:24px">＋</button>
+      <button class="icon" id="cp-edit" aria-label="Edit categories" style="color:${s.edit ? "var(--accent-ink);background:var(--accent)" : "var(--accent-text)"}">✎</button></div>
+    ${s.edit ? `<div class="note" style="margin:0 0 8px">Tap a category to rename it, change its icon or remove it.</div>` : ""}
+    <div class="card" style="overflow:hidden">
+      ${s.side === "income" && !s.edit ? `<button class="list-btn" data-cp=""><span class="ic" style="background:var(--surface-2)">∅</span><span class="mid"><div class="title">Uncategorized</div></span><span class="r">${!sel ? `<span class="check">✓</span>` : ""}</span></button>` : ""}
+      ${tops.map(t => { const kids = cats.filter(c => c.parent === t.name); return row(t, false, kids.length) + (closedCats.has(t.name) ? "" : kids.map(k => row(k, true, 0)).join("")); }).join("")}
+    </div>`;
+}
+function bindCatPick(s) {
+  qa('[data-act="back"]').forEach(b => b.onclick = () => { S.screen = s.form; render(); });
+  q("#cp-edit").onclick = () => { s.edit = !s.edit; render(); };
+  q("#cp-new").onclick = () => openCatForm(null, s, s.side);
+  qa("[data-cp]").forEach(b => b.onclick = (e) => {
+    const f = e.target.closest("[data-cp-fold]");
+    if (f) { const n = f.dataset.cpFold; closedCats.has(n) ? closedCats.delete(n) : closedCats.add(n); return render(); }
+    const name = b.dataset.cp;
+    if (s.edit) return openCatForm(S.data.categories.find(c => c.name === name), s);
+    s.form.v.category = name; s.form.error = null; S.screen = s.form; render();
+  });
+}
+function openCatForm(c, back, side) {
+  const v = c ? { name: c.name, icon: c.icon || "", parent: c.parent || "", kind: c.kind, side: c.side || "expense" } : { name: "", icon: "", parent: "", kind: "regular", side: "expense" };
+  if (!c && side) v.side = side;
+  S.screen = { kind: "cat-form", v, original: c || null, back: back || { kind: "cats" } };
   render();
 }
 function renderCatForm(s) {
@@ -854,6 +1070,7 @@ function renderCatForm(s) {
   <div class="card fields">
     <div class="field"><label for="c-name">Name</label><input id="c-name" placeholder="Transport" value="${esc(v.name)}" ${s.original ? "" : "autofocus"}></div>
     <div class="field"><label for="c-parent">Group</label><select id="c-parent" ${hasKids ? "disabled" : ""}><option value="">${hasKids ? "It is a group itself" : "None (top level)"}</option>${parents.map(p => `<option value="${esc(p.name)}" ${p.name === v.parent ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>
+    <div class="field"><label for="c-side">Used for</label><select id="c-side">${[["expense", "Expenses"], ["income", "Income"], ["both", "Both"]].map(([k, l]) => `<option value="${k}" ${v.side === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="field"><label for="c-kind">Counts as</label><select id="c-kind">${Object.entries(KIND_LABEL).map(([k, l]) => `<option value="${k}" ${v.kind === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
   </div>
   <div class="label">Icon</div>
@@ -866,7 +1083,7 @@ function renderCatForm(s) {
   ${s.confirmRemove ? `<div class="msg warn">It disappears from lists and pickers. Past records keep it, so your history stays correct. You can bring it back by asking Claude.</div>` : ""}`;
 }
 function bindCatForm(s) {
-  const read = () => { s.v.name = q("#c-name").value; s.v.parent = q("#c-parent").value; s.v.kind = q("#c-kind").value; };
+  const read = () => { s.v.name = q("#c-name").value; s.v.parent = q("#c-parent").value; s.v.kind = q("#c-kind").value; s.v.side = q("#c-side").value; };
   qa("[data-icon]").forEach(b => b.onclick = () => { read(); s.v.icon = b.dataset.icon; render(); });
   q("#c-name").oninput = () => { s.v.name = q("#c-name").value; };
   q("#c-save").onclick = async () => {
@@ -875,13 +1092,14 @@ function bindCatForm(s) {
     if (!v.name.trim()) { s.error = "Give the category a name"; return render(); }
     let tool, args;
     if (!o) {
-      tool = "add_category"; args = { name: v.name.trim(), kind: v.kind };
+      tool = "add_category"; args = { name: v.name.trim(), kind: v.kind, side: v.side };
       if (v.parent) args.parent = v.parent;
       if (v.icon) args.icon = v.icon;
     } else {
       tool = "update_category"; args = { name: o.name };
       if (v.name.trim() !== o.name) args.new_name = v.name.trim();
       if (v.kind !== o.kind) args.kind = v.kind;
+      if (v.side !== (o.side || "expense")) args.side = v.side;
       if ((v.parent || "") !== (o.parent || "")) { if (v.parent) args.parent = v.parent; else args.remove_parent = true; }
       if ((v.icon || "") !== (o.icon || "")) args.icon = v.icon;
       if (Object.keys(args).length === 1) { s.error = "Nothing changed"; return render(); }
@@ -889,16 +1107,520 @@ function bindCatForm(s) {
     s.busy = true; render();
     try {
       const r = await callTool(tool, args);
-      S.screen = { kind: "cats" }; toast((o ? "Category saved" : "Category created") + (r.warnings && r.warnings.length ? " — " + r.warnings[0] : "")); load({ quiet: true });
+      if (!o && s.back && s.back.kind === "cat-pick") s.back.form.v.category = r.category.name;   // new one: picked
+      S.screen = !o && s.back && s.back.kind === "cat-pick" ? s.back.form : s.back; toast((o ? "Saved" : "Added") + (r.warnings && r.warnings.length ? " — " + r.warnings[0] : "")); load({ quiet: true });
     } catch (e) { s.busy = false; s.error = e.message; render(); }
   };
   const rm = q("#c-remove");
   if (rm) rm.onclick = async () => {
     if (!s.confirmRemove) { s.confirmRemove = true; return render(); }
     s.busy = true; render();
-    try { await callTool("update_category", { name: s.original.name, archived: true }); S.screen = { kind: "cats" }; toast("Category removed"); load({ quiet: true }); }
+    try { await callTool("update_category", { name: s.original.name, archived: true }); if (s.back.kind === "cat-pick" && s.back.form.v.category === s.original.name) s.back.form.v.category = ""; S.screen = s.back; toast("Removed"); load({ quiet: true }); }
     catch (e) { s.busy = false; s.confirmRemove = false; s.error = e.message; render(); }
   };
+}
+
+/* calendar: a month grid for one account; each day shows what was spent, tap a day for its records */
+const CAL_SHOWN = 5;     // records shown in a day's window before "Show all"
+const whole = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 0, minimumFractionDigits: 0 });
+/** Compact amount for a calendar cell (the exact one is in the day's window): €31, €1,2k. */
+function cellMoney(v) {
+  const a = Math.abs(v);
+  if (a >= 1000) return SYM[CUR] + (a / 1000).toLocaleString("nl-NL", { maximumFractionDigits: 1 }) + "k";
+  return SYM[CUR] + Math.round(a < 1 ? Math.ceil(a) : a);
+}
+function openCalendar() {
+  const d = S.data, t = dt(d.today);
+  const fallback = (d.accounts.find(a => a.kind === "spending") || d.accounts.find(a => a.is_default_expense) || {}).name || "";
+  const s = { kind: "calendar", account: S.account || fallback, y: t.getFullYear(), m: t.getMonth(), data: null, sel: null, all: false };
+  open(s); loadCalendar(s);
+}
+async function loadCalendar(s) {
+  const seq = ++loadSeq;
+  s.busy = true; s.error = null; render();
+  const first = iso(new Date(s.y, s.m, 1)), last = iso(new Date(s.y, s.m + 1, 0));
+  const args = { date_from: first, date_to: last < S.data.today ? last : S.data.today, limit: 1000 };
+  if (s.account) args.account = s.account;
+  try {
+    const r = await callTool("app_dashboard", args);
+    if (seq !== loadSeq || S.screen !== s) return;
+    s.data = r; s.results = r;            // results: lets a tapped record open its detail and come back here
+  } catch (e) { if (S.screen === s) s.error = e.message; }
+  s.busy = false; if (S.screen === s) render();
+}
+function renderCalendar(s) {
+  const d = s.data, today = S.data.today, t = dt(today);
+  const isNow = s.y === t.getFullYear() && s.m === t.getMonth();
+  const title = new Date(s.y, s.m, 1).toLocaleDateString("en-GB", { month: "long", year: s.y === t.getFullYear() ? undefined : "numeric" });
+  const accts = S.data.accounts.filter(isMoney);
+  const chips = `<div class="cal-accts">${[["", "All"], ...accts.map(a => [a.name, a.name])].map(([v, l]) =>
+    `<button class="chip ${s.account === v ? "on" : ""}" data-cal-acct="${esc(v)}">${v ? acctIcon(v, 20) : "💶"} ${esc(l)}</button>`).join("")}</div>`;
+  const head = `<div class="cal-head"><h3>${esc(title)}</h3>
+    <button class="icon" id="cal-prev" aria-label="Previous month">${SVG.back}</button>
+    <button class="icon" id="cal-next" aria-label="Next month" ${isNow ? "disabled" : ""}>${SVG.next}</button></div>`;
+  const sum = d && !s.busy ? `<div class="cal-sum"><span>spent <b class="out num">${esc(short(d.spending_eur))}</b></span>${parseFloat(d.income_eur) ? `<span>received <b class="in num">${esc(short(d.income_eur))}</b></span>` : ""}</div>` : `<div class="cal-sum">&nbsp;</div>`;
+  if (s.error) return sheetTop("Calendar") + chips + head + `<div class="msg err">${esc(s.error)}</div>`;
+  if (!d || s.busy) return sheetTop("Calendar") + chips + head + sum + `<div class="skel" style="height:330px"></div>`;
+
+  const totals = Object.fromEntries(d.days.map(x => [x.day, x]));
+  const max = Math.max(1, ...d.days.map(x => parseFloat(x.spent_eur) || 0));
+  const lead = (new Date(s.y, s.m, 1).getDay() + 6) % 7;          // Monday first
+  const count = new Date(s.y, s.m + 1, 0).getDate();
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: count }, (_, i) => iso(new Date(s.y, s.m, i + 1)))];
+  while (cells.length % 7) cells.push(null);
+  const weeks = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  const cell = (day) => {
+    if (!day) return `<span class="cal-day blank"></span>`;
+    const x = totals[day], spent = x ? parseFloat(x.spent_eur) : 0, inc = x ? parseFloat(x.income_eur) : 0;
+    const future = day > today;
+    const heat = spent > 0 ? Math.round(14 + 62 * Math.sqrt(spent / max)) : 0;   // gentle: square root, so small days still show
+    const bg = heat ? `background:color-mix(in srgb, var(--accent) ${heat}%, var(--surface-2))` : "";
+    const val = spent > 0 ? `<span class="v num">${esc(cellMoney(spent))}</span>` : spent < 0 ? `<span class="v in num">+${esc(cellMoney(spent))}</span>`
+      : inc > 0 ? `<span class="v in num">+${esc(cellMoney(inc))}</span>` : `<span class="v"></span>`;
+    return `<button class="cal-day ${day === today ? "today" : ""} ${future ? "future" : ""} ${s.sel === day ? "sel" : ""}" data-day="${day}" style="${bg}" ${future ? "disabled" : ""}
+      aria-label="${esc(fmt(day, { weekday: "long", day: "numeric", month: "long" }))}${spent > 0 ? ", spent " + esc(money(String(spent))) : ""}">
+      <span class="n">${dt(day).getDate()}</span>${val}<span class="dots">${spent > 0 && inc > 0 ? "<i></i>" : ""}</span></button>`;
+  };
+  const pop = (week) => {
+    const col = s.sel ? week.indexOf(s.sel) : -1;       // blank cells are null too: no day picked = no window
+    if (col < 0) return "";
+    const rows = d.transactions.filter(r => r.day === s.sel), x = totals[s.sel];
+    const shown = s.all ? rows : rows.slice(0, CAL_SHOWN);
+    const right = x ? [parseFloat(x.spent_eur) > 0 ? `spent ${esc(money(x.spent_eur))}` : "", parseFloat(x.income_eur) ? `<span class="in">+${esc(short(x.income_eur))}</span>` : ""].filter(Boolean).join(" · ") : "";
+    return `<div class="cal-pop" id="cal-pop" role="dialog" aria-label="${esc(dayLabel(s.sel))}"><span class="caret" style="left:${(col + .5) / 7 * 100}%"></span>
+      <div class="ph"><b>${esc(fmt(s.sel, { weekday: "long", day: "numeric", month: "long" }))}</b><span class="num">${right}</span></div>
+      ${rows.length ? shown.map(rowHtml).join("") : `<div class="none">No records</div>`}
+      ${rows.length > CAL_SHOWN ? `<button class="expand" id="cal-all">${s.all ? "Show less" : `Show all ${rows.length}`}</button>` : ""}</div>`;
+  };
+  const grid = `<div class="card cal" id="cal-grid"><div class="cal-wd">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(w => `<span>${w}</span>`).join("")}</div>
+    ${weeks.map(w => `<div class="cal-week">${w.map(cell).join("")}</div>${pop(w)}`).join("")}</div>`;
+  return sheetTop("Calendar") + chips + head + sum + grid;
+}
+function bindCalendar(s) {
+  qa("[data-cal-acct]").forEach(b => b.onclick = () => { s.account = b.dataset.calAcct; s.sel = null; s.all = false; loadCalendar(s); });
+  const step = (n) => { const x = new Date(s.y, s.m + n, 1); s.y = x.getFullYear(); s.m = x.getMonth(); s.sel = null; s.all = false; loadCalendar(s); };
+  const p = q("#cal-prev"); if (p) p.onclick = () => step(-1);
+  const n = q("#cal-next"); if (n) n.onclick = () => step(1);
+  qa("[data-day]").forEach(b => b.onclick = (e) => { e.stopPropagation(); s.all = false; s.sel = s.sel === b.dataset.day ? null : b.dataset.day; render(); });
+  const all = q("#cal-all"); if (all) all.onclick = (e) => { e.stopPropagation(); s.all = !s.all; render(); };
+  qa("#cal-pop [data-tx]").forEach(b => b.onclick = (e) => { e.stopPropagation(); openDetail(+b.dataset.tx, s); });
+  $app.onclick = (e) => {          // a tap outside the window (and outside a day) closes it
+    if (S.screen !== s || !s.sel) return;
+    if (e.target.closest("#cal-pop, [data-day]")) return;
+    s.sel = null; s.all = false; render();
+  };
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && S.screen && S.screen.kind === "calendar" && S.screen.sel) { S.screen.sel = null; render(); }
+});
+
+/* ============================================================================
+   v4: plans, goals, work, investments. Numbers come from the server; the page only draws.
+   Goals speak kindly on purpose: they count the good days and never judge the others.
+   ========================================================================== */
+const monthEnd = (isoDay) => { const d = dt(isoDay); return iso(new Date(d.getFullYear(), d.getMonth() + 1, 0)); };
+const monthName = (isoDay, opts) => fmt(isoDay, opts || { month: "long" });
+const bar = (pct, full) => `<div class="gbar"><i class="${full ? "full" : ""}" style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>`;
+function whenText(days, due) {
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days < 0) return `Due ${fmt(due, { day: "numeric", month: "short" })}`;
+  if (days < 7) return `In ${days} days`;
+  return fmt(due, { weekday: "short", day: "numeric", month: "short" });
+}
+const REPEAT_LABEL = { once: "", monthly: "Monthly", yearly: "Yearly" };
+
+/* --- work: the month's goal on Home --- */
+function workGoalCard() {
+  const w = S.x.data && S.x.data.months ? S.x.data : null;
+  if (!w) return "";
+  const g = w.goal;
+  if (!g) return `<div class="note" style="margin-top:12px"><button class="link" id="go-goals">Set a goal for ${esc(monthName(S.data.today))}</button></div>`;
+  const target = g.target_amount_eur || g.target_eur;
+  return `<button class="card goal" id="go-goals" style="margin-top:12px;width:100%;text-align:left">
+    <div class="gh"><span class="em">${esc(g.emoji || "🎯")}</span><span class="gt">${esc(g.title)}</span>${g.done ? `<span class="done-tag">Reached ✓</span>` : `<span class="muted num">${g.pct}%</span>`}</div>
+    <div class="gsub" style="margin-top:6px"><b class="num" style="color:var(--text)">${esc(money(g.progress_eur))}</b> of ${esc(money(target))}${g.target_pct ? ` (${esc(g.target_pct)}%)` : ""}</div>
+    ${bar(g.pct, g.done)}</button>`;
+}
+
+/* --- work: insights --- */
+function renderWorkInsights(d) {
+  const w = S.x.data && S.x.data.months ? S.x.data : null;
+  if (!w) return xWait();
+  const r = parseFloat(w.result_eur);
+  const max = Math.max(1, ...w.months.map(m => Math.abs(parseFloat(m.result_eur))), ...w.months.map(m => parseFloat(m.target_eur || 0)));
+  const W = Math.max(260, ($app.clientWidth || 390) - 50), H = 150, mid = 96, n = w.months.length, bw = (W - 8) / n - 6;
+  const bars = w.months.map((m, i) => {
+    const v = parseFloat(m.result_eur), x = 4 + i * ((W - 8) / n) + 3, h = Math.abs(v) / max * (mid - 12);
+    const t = m.target_eur ? mid - parseFloat(m.target_eur) / max * (mid - 12) : null;
+    return `<rect x="${x}" y="${v >= 0 ? mid - h : mid}" width="${bw}" height="${Math.max(v ? 2 : 0, h)}" rx="3" fill="${v >= 0 ? "var(--accent)" : "var(--bar)"}"/>`
+      + (t != null ? `<line x1="${x - 2}" x2="${x + bw + 2}" y1="${t}" y2="${t}" stroke="var(--text)" stroke-width="1.5" stroke-dasharray="3 2"/>` : "")
+      + (i % 2 === n % 2 ? "" : `<text x="${x + bw / 2}" y="${H - 4}" text-anchor="middle">${esc(fmt(m.month, { month: "short" }))}</text>`);
+  }).join("");
+  const day = (x, label) => x ? `<div class="card"><span>${label}</span><b>${esc(money(String(parseFloat(x.income_eur) - parseFloat(x.spent_eur)), parseFloat(x.income_eur) > 0 ? "+" : MINUS))}</b><span>${esc(fmt(x.day, { day: "numeric", month: "short" }))}</span></div>` : "";
+  return `
+  <div class="card sum-card">
+    <button class="period-line" id="period" style="margin-top:0"><span class="when">${esc(rangeLabel(w.date_from, w.date_to))} <span class="chev">▾</span></span></button>
+    <div class="label2" style="margin-top:6px">Profit</div>
+    <div class="big num ${r >= 0 ? "in" : ""}">${esc(money(w.result_eur, r >= 0 ? "+" : MINUS))}</div>
+  </div>
+  <div class="card chart"><div class="head"><span>Last 12 months</span><span class="muted">- - goal</span></div>
+    <svg class="bars" viewBox="0 0 ${W} ${H}"><line class="grid" x1="0" x2="${W}" y1="${mid}" y2="${mid}"/>${bars}</svg></div>
+  <div class="stats">
+    <div class="card"><span>Up days</span><b>${w.profit_days}</b></div>
+    <div class="card"><span>Down days</span><b>${w.loss_days}</b></div>
+    ${day(w.best_day, "Best day")}${day(w.worst_day, "Lowest day")}
+    ${w.avg_per_active_day_eur ? `<div class="card" style="grid-column:1/-1"><span>Average per working day</span><b>${esc(money(w.avg_per_active_day_eur, parseFloat(w.avg_per_active_day_eur) >= 0 ? "+" : MINUS))}</b></div>` : ""}
+  </div>`;
+}
+
+/* --- investment: Home --- */
+let LINE = null;
+function bindLine() {
+  const svg = q("#line-svg"), tip = q("#line-tip"); if (!svg || !LINE) return;
+  const L = LINE, g = svg.querySelector("#line-hover"), ln = g.querySelector("line"), dot = g.querySelector("circle");
+  const show = (clientX) => {
+    const r = svg.getBoundingClientRect(), fx = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+    const i = Math.round(fx * (L.series.length - 1)), p = L.series[i], X = L.x(i), Y = L.y(parseFloat(p.value_eur));
+    g.style.display = ""; ln.setAttribute("x1", X); ln.setAttribute("x2", X); dot.setAttribute("cx", X); dot.setAttribute("cy", Y);
+    const gain = parseFloat(p.value_eur) - parseFloat(p.invested_eur);
+    tip.innerHTML = `<span>${esc(fmt(p.day, { weekday: "short", day: "numeric", month: "short", year: "numeric" }))}</span><b class="num">${esc(money(p.value_eur))} <small class="${gain >= 0 ? "in" : "muted"}" style="font-weight:600">${esc(money(String(gain), gain >= 0 ? "+" : MINUS))}</small></b>`;
+  };
+  svg.onpointermove = (e) => show(e.clientX);
+  svg.onpointerdown = (e) => show(e.clientX);
+  svg.onpointerleave = () => { g.style.display = "none"; const p = L.series[L.series.length - 1]; tip.innerHTML = `<span>${esc(fmt(p.day, { day: "numeric", month: "short", year: "numeric" }))}</span><b class="num">${esc(money(p.value_eur))}</b>`; };
+}
+function lineSvg(series) {
+  if (series.length < 2) return `<div class="note">The chart fills in as days go by.</div>`;
+  const W = Math.max(260, ($app.clientWidth || 390) - 50), H = 170, pad = 22;
+  const vals = series.flatMap(p => [parseFloat(p.value_eur), parseFloat(p.invested_eur)]);
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const x = (i) => i / (series.length - 1) * W, y = (v) => 8 + (1 - (v - lo) / span) * (H - pad - 8);
+  const path = (k) => series.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(parseFloat(p[k])).toFixed(1)}`).join("");
+  const area = path("value_eur") + `L${W},${H - pad}L0,${H - pad}Z`;
+  LINE = { series, W, H, x, y };
+  return `<div id="line-tip" class="chart head" style="padding:0 6px 6px;min-height:20px"><span>${esc(fmt(series[series.length - 1].day, { day: "numeric", month: "short", year: "numeric" }))}</span><b class="num">${esc(money(series[series.length - 1].value_eur))}</b></div>
+  <svg class="line" id="line-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="touch-action:none;cursor:crosshair">
+    <defs><linearGradient id="lg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".28"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
+    <path d="${area}" fill="url(#lg)"/><path d="${path("invested_eur")}" fill="none" stroke="var(--faint)" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <path d="${path("value_eur")}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round"/>
+    <text x="0" y="${H - 5}">${esc(fmt(series[0].day, { day: "numeric", month: "short" }))}</text><text x="${W}" y="${H - 5}" text-anchor="end">Today</text>
+    <g id="line-hover" style="display:none"><line y1="0" y2="${H - pad}" stroke="var(--muted)" stroke-width="1"/><circle r="4.5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/></g></svg>`;
+}
+function renderInvestHome(d) {
+  const v = S.x.data && S.x.data.unit ? S.x.data : null;
+  if (!v) return xWait();
+  const gain = v.gain_eur != null ? parseFloat(v.gain_eur) : null;
+  return `
+  <div class="card hero" style="margin-top:12px">
+    <div class="label">Value now</div>
+    <div class="big num">${v.value_eur != null ? heroMoney(v.value_eur) : "—"}</div>
+    <div class="sub">${esc(v.units)} ${esc(v.unit)}${v.price_eur ? ` · ${esc(money(v.price_eur))} each` : ""}</div>
+    ${gain != null ? `<div class="period-line"><span class="${gain >= 0 ? "in" : "out"} num">${esc(money(v.gain_eur, gain >= 0 ? "+" : MINUS))}${v.gain_pct != null ? ` (${gain >= 0 ? "+" : MINUS}${esc(String(v.gain_pct).replace("-", ""))}%)` : ""}</span><span>on ${esc(short(v.invested_eur))} put in</span></div>` : ""}
+  </div>
+  ${v.price_note ? `<div class="msg warn">${esc(v.price_note)}</div>` : ""}
+  <div class="card chart">
+    <div class="seg small" style="margin:0 4px 8px">${[["1m", "1M"], ["3m", "3M"], ["1y", "1Y"]].map(([k, l]) => `<button data-range="${k}" class="${S.range === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    ${lineSvg(v.series)}
+    <div class="note" style="margin-top:4px">Line: value · dashed: money put in</div></div>
+  <div class="add-wrap"><button class="add-btn" id="add-coins">＋ Add</button></div>
+  ${renderList(d.transactions, d)}`;
+}
+
+/* --- investment: About (my own notes, light markdown) --- */
+function mdHtml(text) {
+  const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>").replace(/`(.+?)`/g, "<code>$1</code>");
+  const out = []; let list = null;
+  for (const line of String(text || "").split("\n")) {
+    const h = line.match(/^(#{1,3})\s+(.*)/), li = line.match(/^\s*[-*]\s+(.*)/);
+    if (li) { list = list || []; list.push(`<li>${inline(li[1])}</li>`); continue; }
+    if (list) { out.push(`<ul>${list.join("")}</ul>`); list = null; }
+    if (h) out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`);
+    else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+  }
+  if (list) out.push(`<ul>${list.join("")}</ul>`);
+  return out.join("");
+}
+function renderAbout() {
+  const v = S.x.data && S.x.data.unit ? S.x.data : null;
+  if (!v) return xWait();
+  if (S.editNotes) return `<div class="card" style="margin-top:12px"><textarea class="notes-in" id="notes-in" placeholder="# Why I hold it&#10;- …" autofocus>${esc(v.notes || "")}</textarea></div>
+    <div class="btns two"><button class="btn ghost" id="notes-cancel">Cancel</button><button class="btn primary" id="notes-save">Save</button></div>
+    <div class="note"># heading · **bold** · *italic* · - list</div>`;
+  return `<div class="card md fade" style="margin-top:12px">${v.notes ? mdHtml(v.notes) : `<p class="muted">Your own notes about ${esc(v.account)}: why you hold it, your plan, links.</p>`}</div>
+    <div class="btns"><button class="btn ghost" id="notes-edit">${v.notes ? "Edit" : "Write notes"}</button></div>`;
+}
+
+/* --- coins: buy or sell (stored as a transfer between a cash account and the coin account) --- */
+function renderCoinForm(s) {
+  const v = s.v, c = s.coin, buy = s.side === "buy";
+  return sheetTop(c.name) + `
+  <div class="seg"><button data-cs="buy" class="${buy ? "on" : ""}">Buy</button><button data-cs="sell" class="${buy ? "" : "on"}">Sell</button></div>
+  ${s.error ? `<div class="msg err">${esc(s.error)}</div>` : ""}
+  <div class="amount-in"><div class="wrap"><input id="cf-units" inputmode="decimal" placeholder="0" value="${esc(v.units)}" aria-label="Coins" autofocus style="text-align:right"><span class="sign">${esc(c.unit)}</span></div>
+    <div class="ctx">${buy ? "coins bought" : `coins sold · you hold ${esc(c.balance_units)}`}</div></div>
+  <div class="card fields">
+    <div class="field"><label for="cf-amount">${buy ? "Paid" : "Received"} <button class="chip" id="cf-cur" style="height:28px;padding:0 9px;margin-left:4px">${SYM[v.currency || acctCur(v.cash)]}</button></label><input id="cf-amount" inputmode="decimal" placeholder="0,00" value="${esc(v.amount)}"></div>
+    <div class="field"><label for="cf-cash">${buy ? "From" : "To"}</label><select id="cf-cash">${acctOptions(v.cash, true)}</select></div>
+    <div class="field"><label for="cf-date">Date</label><input id="cf-date" type="date" max="${todayISO()}" value="${esc(v.date)}"></div>
+  </div>
+  ${s.warnings ? `<div class="msg warn"><ul>${s.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
+  <div class="btns"><button class="btn primary" id="cf-save" ${s.busy ? "disabled" : ""}>${s.busy ? "Saving…" : s.warnings ? "Save anyway" : buy ? "Buy" : "Sell"}</button></div>`;
+}
+function bindCoinForm(s) {
+  const read = () => { s.v.units = q("#cf-units").value; s.v.amount = q("#cf-amount").value; s.v.cash = q("#cf-cash").value; s.v.date = q("#cf-date").value; };
+  qa("[data-cs]").forEach(b => b.onclick = () => { read(); s.side = b.dataset.cs; s.draft = null; s.warnings = null; render(); });
+  q("#cf-cur").onclick = (e) => { e.preventDefault(); read(); s.v.currency = (s.v.currency || acctCur(s.v.cash)) === "EUR" ? "USD" : "EUR"; s.draft = null; render(); };
+  q("#cf-save").onclick = async () => {
+    read(); s.error = null;
+    const units = String(s.v.units).trim().replace(",", "."), amount = cleanAmount(s.v.amount);
+    if (!/^\d+(\.\d+)?$/.test(units) || !(parseFloat(units) > 0)) { s.error = "How many coins?"; return render(); }
+    if (!amount) { s.error = s.side === "buy" ? "How much did you pay?" : "How much did you get?"; return render(); }
+    const buy = s.side === "buy";
+    const item = { type: "transfer", amount, currency: s.v.currency || acctCur(s.v.cash), units, account: buy ? s.v.cash : s.coin.name, to_account: buy ? s.coin.name : s.v.cash };
+    if (s.v.date && s.v.date !== todayISO()) item.date = s.v.date;
+    s.busy = true; render();
+    try {
+      if (!s.draft) {
+        const pv = await callTool("preview_transactions", { transactions: [item] });
+        if (pv.status === "needs_info") { s.busy = false; s.error = pv.questions.join(" "); return render(); }
+        s.draft = pv.draft_id;
+        if (pv.warnings.length) { s.busy = false; s.warnings = pv.warnings; return render(); }
+      }
+      const r = await callTool("save_draft", { draft_id: s.draft });
+      S.screen = null; toast(`${buy ? "Bought" : "Sold"} ${units} ${s.coin.unit}`, () => undo(r.transaction_ids[0])); refresh();
+    } catch (e) { s.busy = false; s.error = e.message; render(); }
+  };
+}
+
+/* --- Plans --- */
+function renderPlans() {
+  const x = S.x.data && S.x.data.plans ? S.x.data : null;
+  if (!x) return xWait();
+  const today = S.data.today, f = S.planFilter;
+  const nextEnd = (() => { const t = dt(today); return iso(new Date(t.getFullYear(), t.getMonth() + 2, 0)); })();
+  const end = f === "month" ? monthEnd(today) : f === "two" ? nextEnd : null;
+  const list = x.plans.filter(p => !end || p.due_date <= end);
+  const row = (p) => `<div class="row" style="cursor:default">
+      <button class="pay" data-pay="${p.id}" aria-label="Pay ${esc(p.title)}">✓</button>
+      <button class="mid" data-plan="${p.id}" style="text-align:left"><div class="title">${esc(p.title)}</div>
+        <div class="sub"><span class="${p.days_left <= 3 ? "due" : ""}">${esc(whenText(p.days_left, p.due_date))}</span>${REPEAT_LABEL[p.repeat] ? " · " + REPEAT_LABEL[p.repeat] : ""}${p.category ? " · " + esc(p.category) : ""}</div></button>
+      <span class="amt">${esc(money(p.amount_eur))}</span></div>`;
+  return `
+  <div class="card sum-card">
+    <div class="label2">Still to pay in ${esc(monthName(today))}</div>
+    <div class="big num">${esc(money(x.this_month_left_eur))}</div>
+    <div class="small">${esc(monthName(nextEnd))}: ${esc(money(x.next_month_eur))}</div>
+  </div>
+  <div class="seg small" style="margin-top:12px">${[["month", "This month"], ["two", "2 months"], ["all", "All"]].map(([k, l]) => `<button data-pf="${k}" class="${f === k ? "on" : ""}">${l}</button>`).join("")}</div>
+  ${list.length ? `<div class="card rows" style="margin-top:12px">${list.map(row).join("")}</div>`
+    : `<div class="empty"><div class="e">🗓️</div><b>${x.plans.length ? "Nothing due in this stretch" : "No planned payments yet"}</b><p>Subscriptions, instalments, things you plan to buy.</p></div>`}
+  <div class="add-wrap"><button class="add-btn" id="plan-new">＋ Plan a payment</button></div>`;
+}
+function openPlanForm(p) {
+  const v = p ? { title: p.title, amount: String(p.amount_eur).replace(".", ","), date: p.due_date, repeat: p.repeat, category: p.category || "", note: p.note || "" }
+              : { title: "", amount: "", date: todayISO(), repeat: "monthly", category: "", note: "" };
+  open({ kind: "plan-form", v, original: p || null });
+}
+function renderPlanForm(s) {
+  const v = s.v;
+  return sheetTop(s.original ? "Edit plan" : "Plan a payment") + `
+  ${s.error ? `<div class="msg err">${esc(s.error)}</div>` : ""}
+  <div class="amount-in"><div class="wrap"><span class="sign">€</span><input id="pl-amount" inputmode="decimal" placeholder="0,00" value="${esc(v.amount)}" aria-label="Amount"></div></div>
+  <div class="card fields">
+    <div class="field"><label for="pl-title">Name</label><input id="pl-title" placeholder="Coffee machine" value="${esc(v.title)}" ${s.original ? "" : "autofocus"}></div>
+    <div class="field"><label for="pl-date">Due</label><input id="pl-date" type="date" value="${esc(v.date)}"></div>
+    <div class="field"><label for="pl-repeat">Repeats</label><select id="pl-repeat">${[["once", "Once"], ["monthly", "Every month"], ["yearly", "Every year"]].map(([k, l]) => `<option value="${k}" ${v.repeat === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="field"><label for="pl-cat">Category</label><select id="pl-cat">${catOptions(v.category, "None", "expense")}</select></div>
+    <div class="field stack"><label for="pl-note">Note</label><textarea id="pl-note" rows="2">${esc(v.note)}</textarea></div>
+  </div>
+  ${newCatBox(s, "expense")}
+  <div class="btns ${s.original ? "two" : ""}">${s.original ? `<button class="btn danger" id="pl-remove">Remove</button>` : ""}<button class="btn primary" id="pl-save" ${s.busy ? "disabled" : ""}>${s.busy ? "Saving…" : "Save"}</button></div>`;
+}
+function bindPlanForm(s) {
+  const read = () => { for (const [k, id] of [["amount", "#pl-amount"], ["title", "#pl-title"], ["date", "#pl-date"], ["repeat", "#pl-repeat"], ["category", "#pl-cat"], ["note", "#pl-note"]]) { const el = q(id); if (el && el.value !== "__new") s.v[k] = el.value; } };
+  qa("input, select, textarea").forEach(el => el.addEventListener("change", read));
+  bindNewCat(s, "expense", (name) => { read(); s.v.category = name; render(); });
+  q("#pl-save").onclick = async () => {
+    read(); s.error = null;
+    const amount = cleanAmount(s.v.amount);
+    if (!amount) { s.error = "Enter an amount, like 12,99"; return render(); }
+    if (!s.v.title.trim()) { s.error = "Give it a name"; return render(); }
+    const args = { title: s.v.title.trim(), amount_eur: amount, due_date: s.v.date, repeat: s.v.repeat, category: s.v.category, note: s.v.note };
+    if (s.original) args.plan_id = s.original.id; else args.account = S.account;
+    s.busy = true; render();
+    try { await callTool("save_planned_payment", args); S.screen = null; toast("Saved"); refresh(); }
+    catch (e) { s.busy = false; s.error = e.message; render(); }
+  };
+  const rm = q("#pl-remove");
+  if (rm) rm.onclick = async () => {
+    try { await callTool("save_planned_payment", { plan_id: s.original.id, remove: true }); S.screen = null; toast("Removed"); refresh(); }
+    catch (e) { s.error = e.message; render(); }
+  };
+}
+function renderPlanPay(s) {
+  const p = s.plan;
+  return sheetTop("Pay") + `
+  ${s.error ? `<div class="msg err">${esc(s.error)}</div>` : ""}
+  <div class="detail-amt"><div class="big num">${esc(money(p.amount_eur))}</div><div class="what">${esc(p.title)} · today from ${esc(p.account)}</div></div>
+  <div class="card fields"><div class="field"><label for="pp-cat">Category</label><select id="pp-cat">${catOptions(s.category, "Pick one", "expense")}</select></div></div>
+  ${newCatBox(s, "expense")}
+  ${s.warnings ? `<div class="msg warn"><ul>${s.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
+  <div class="btns"><button class="btn primary" id="pp-go" ${s.busy ? "disabled" : ""}>${s.busy ? "Saving…" : s.warnings ? "Save anyway" : "Record payment"}</button></div>
+  <div class="note">${p.repeat === "once" ? "It leaves the list once paid." : `Next time: ${esc(REPEAT_LABEL[p.repeat].toLowerCase())}.`}</div>`;
+}
+function bindPlanPay(s) {
+  const sel = q("#pp-cat"); sel.onchange = () => { if (sel.value !== "__new") s.category = sel.value; };
+  bindNewCat(s, "expense", (name) => { s.category = name; render(); });
+  q("#pp-go").onclick = async () => {
+    if (!s.category) { s.error = "Pick a category"; return render(); }
+    s.busy = true; s.error = null; render();
+    try {
+      if (!s.draft) {
+        const pv = await callTool("preview_transactions", { transactions: [{ type: "expense", amount_eur: String(s.plan.amount_eur), account: s.plan.account, category: s.category, merchant: s.plan.title, note: "planned payment" }] });
+        if (pv.status === "needs_info") { s.busy = false; s.error = pv.questions.join(" "); return render(); }
+        s.draft = pv.draft_id;
+        if (pv.warnings.length) { s.busy = false; s.warnings = pv.warnings; return render(); }
+      }
+      const r = await callTool("save_draft", { draft_id: s.draft });
+      const m = await callTool("mark_planned_payment_paid", { plan_id: s.plan.id, transaction_id: r.transaction_ids[0] });
+      S.screen = null; toast(m.message); refresh();
+    } catch (e) { s.busy = false; s.error = e.message; render(); }
+  };
+}
+
+/* --- Goals --- */
+const GOAL_TYPES = { avoid: ["🌿", "Days without…"], limit: ["🎯", "Spending limit"], no_spend: ["🌙", "No-spend days"], profit: ["📈", "Monthly profit"] };
+function goalCard(g, today, isNow) {
+  const head = `<div class="gh"><span class="em">${esc(g.emoji || GOAL_TYPES[g.type][0])}</span><span class="gt">${esc(g.title)}</span>
+    ${g.done ? `<span class="done-tag">Reached ✓</span>` : ""}<button class="icon" data-goal-edit="${g.id}" aria-label="Edit goal" style="width:36px;height:36px">⋯</button></div>`;
+  if (g.type === "avoid") {
+    const end = monthEnd(g.month), first = dt(g.month), lead = (first.getDay() + 6) % 7, held = new Set(g.held_days);
+    const days = [...Array(lead).fill(null)];
+    for (let d = new Date(first); iso(d) <= end; d.setDate(d.getDate() + 1)) days.push(iso(d));
+    const big = g.streak ? `🔥 ${g.streak} ${g.streak === 1 ? "day" : "days"} in a row` : `${g.held_days.length} ${g.held_days.length === 1 ? "day" : "days"} this month`;
+    return `<div class="card goal">${head}<div class="gbig">${big}</div>
+      <div class="gsub">${g.held_days.length} ${g.held_days.length === 1 ? "day" : "days"} in ${esc(monthName(g.month))}${g.target_days ? ` · aim ${g.target_days}` : ""}${g.best_streak > 1 ? ` · best run ${g.best_streak}` : ""}</div>
+      <div class="dots">${days.map(d => d ? `<button class="dot ${held.has(d) ? "on" : ""} ${d === today ? "today" : ""} ${d > today ? "future" : ""}" data-tick="${g.id}" data-day="${d}" ${d > today ? "disabled" : ""} aria-label="${esc(fmt(d, { day: "numeric", month: "long" }))}">${dt(d).getDate()}</button>` : `<span></span>`).join("")}</div>
+      ${isNow ? `<button class="tick-today ${held.has(today) ? "on" : ""}" data-tick="${g.id}" data-day="${today}">${held.has(today) ? "✓ Today without it" : "Tick today"}</button>` : ""}</div>`;
+  }
+  if (g.type === "limit") {
+    const used = parseFloat(g.progress_eur), cap = parseFloat(g.target_eur), left = cap - used;
+    return `<div class="card goal">${head}<div class="gbig num">${esc(money(String(Math.max(0, left))))} left</div>
+      <div class="gsub">${esc(short(g.progress_eur))} of ${esc(short(g.target_eur))}${g.category ? " on " + esc(g.category) : ""}${g.per_day_left_eur && left > 0 ? ` · ${esc(short(g.per_day_left_eur))} a day` : ""}</div>${bar(g.pct, false)}</div>`;
+  }
+  if (g.type === "no_spend") {
+    return `<div class="card goal">${head}<div class="gbig">${g.days_counted} of ${g.target_days} days</div>
+      <div class="gsub">Days with no spending in ${esc(monthName(g.month))}</div>${bar(g.pct, g.done)}</div>`;
+  }
+  const target = g.target_amount_eur || g.target_eur;
+  return `<div class="card goal">${head}<div class="gbig num">${esc(money(g.progress_eur))}</div>
+    <div class="gsub">of ${esc(money(target))}${g.target_pct ? ` (${esc(g.target_pct)}% of the month's start)` : ""} · ${g.pct}%</div>${bar(g.pct, g.done)}</div>`;
+}
+function renderGoals() {
+  const x = S.x.data && S.x.data.goals ? S.x.data : null;
+  if (!x) return xWait();
+  const today = S.data.today, isNow = x.month.slice(0, 7) === today.slice(0, 7);
+  const head = `<div class="mhead"><h3>${esc(monthName(x.month, { month: "long", year: "numeric" }))}</h3>
+    <button class="icon" data-gm="-1" aria-label="Previous month">${SVG.back}</button><button class="icon" data-gm="1" aria-label="Next month" ${isNow ? "disabled" : ""}>${SVG.next}</button></div>`;
+  const empty = `<div class="empty"><div class="e">🌱</div><b>${isNow ? "No goals this month yet" : "No goals in this month"}</b>
+    ${isNow && x.history.length ? `<p>Start with last month's goals?</p><button class="chip" id="goal-repeat">Repeat last month's goals</button>` : ""}</div>`;
+  const history = x.history.length ? `<div class="label">Earlier months</div><div class="card" style="overflow:hidden">${x.history.map(h => `<button class="list-btn" data-gm-to="${esc(h.month)}"><b>${esc(monthName(h.month, { month: "long", year: "numeric" }))}</b><span class="r">${h.done} of ${h.total} reached</span></button>`).join("")}</div>` : "";
+  return head + (x.goals.length ? x.goals.map(g => goalCard(g, today, isNow)).join("") : empty)
+    + (isNow ? `<div class="add-wrap"><button class="add-btn" id="goal-new">＋ New goal</button></div>` : "") + history;
+}
+function openGoalForm(g) {
+  const work = currentKind() === "work";
+  const v = g ? { type: g.type, title: g.title, emoji: g.emoji || "", category: g.category || "", amount: g.target_eur ? String(g.target_eur).replace(".", ",") : g.target_pct ? String(g.target_pct).replace(".", ",") : "", unit: g.target_pct ? "pct" : "eur", days: g.target_days || "" }
+              : { type: work ? "profit" : "avoid", title: "", emoji: "", category: "", amount: "", unit: "eur", days: "" };
+  open({ kind: "goal-form", v, original: g || null });
+}
+function renderGoalForm(s) {
+  const v = s.v, work = currentKind() === "work";
+  const types = work ? ["profit"] : ["avoid", "limit", "no_spend"];
+  const EMO = ["🌿", "🥔", "🍫", "🍔", "🥤", "🚕", "☕", "🛍️", "🎯", "🌙", "💪", "📈"];
+  return sheetTop(s.original ? "Edit goal" : "New goal") + `
+  ${s.error ? `<div class="msg err">${esc(s.error)}</div>` : ""}
+  ${!s.original && types.length > 1 ? `<div class="seg">${types.map(t => `<button data-gtype="${t}" class="${v.type === t ? "on" : ""}">${GOAL_TYPES[t][1].replace("…", "")}</button>`).join("")}</div>` : ""}
+  <div class="card fields" style="margin-top:12px">
+    <div class="field"><label for="g-title">Name</label><input id="g-title" placeholder="${v.type === "avoid" ? "No chips" : v.type === "limit" ? "Eating out" : v.type === "profit" ? "Monthly profit" : "Quiet days"}" value="${esc(v.title)}"></div>
+    ${v.type === "limit" ? `<div class="field"><label for="g-amount">At most €</label><input id="g-amount" inputmode="decimal" placeholder="150" value="${esc(v.amount)}"></div>
+      <div class="field"><label for="g-cat">Category</label><select id="g-cat">${catOptions(v.category, "All everyday spending")}</select></div>` : ""}
+    ${v.type === "profit" ? `<div class="field"><label for="g-amount">Target</label><input id="g-amount" inputmode="decimal" placeholder="${v.unit === "pct" ? "6" : "500"}" value="${esc(v.amount)}"></div>
+      <div class="field"><label for="g-unit">In</label><select id="g-unit"><option value="eur" ${v.unit === "eur" ? "selected" : ""}>Euros</option><option value="pct" ${v.unit === "pct" ? "selected" : ""}>% of the balance</option></select></div>` : ""}
+    ${v.type === "no_spend" || v.type === "avoid" ? `<div class="field"><label for="g-days">${v.type === "avoid" ? "Aim (days)" : "Days"}</label><input id="g-days" inputmode="numeric" placeholder="${v.type === "avoid" ? "optional" : "10"}" value="${esc(v.days)}"></div>` : ""}
+  </div>
+  <div class="label">Icon</div><div class="card icon-grid">${EMO.map(e => `<button class="${v.emoji === e ? "on" : ""}" data-gemo="${e}">${e}</button>`).join("")}</div>
+  <div class="btns ${s.original ? "two" : ""}">${s.original ? `<button class="btn danger" id="g-remove">Remove</button>` : ""}<button class="btn primary" id="g-save" ${s.busy ? "disabled" : ""}>${s.busy ? "Saving…" : "Save"}</button></div>`;
+}
+function bindGoalForm(s) {
+  const read = () => { for (const [k, id] of [["title", "#g-title"], ["amount", "#g-amount"], ["category", "#g-cat"], ["unit", "#g-unit"], ["days", "#g-days"]]) { const el = q(id); if (el) s.v[k] = el.value; } };
+  qa("[data-gtype]").forEach(b => b.onclick = () => { read(); s.v.type = b.dataset.gtype; s.v.amount = ""; render(); });
+  qa("[data-gemo]").forEach(b => b.onclick = () => { read(); s.v.emoji = s.v.emoji === b.dataset.gemo ? "" : b.dataset.gemo; render(); });
+  const u = q("#g-unit"); if (u) u.onchange = () => { read(); render(); };
+  q("#g-save").onclick = async () => {
+    read(); s.error = null;
+    const v = s.v, args = { title: v.title.trim() || undefined, emoji: v.emoji };
+    if (v.type === "limit" || v.type === "profit") {
+      const a = cleanAmount(v.amount);
+      if (!a) { s.error = "Enter the target, like 500"; return render(); }
+      if (v.type === "profit" && v.unit === "pct") args.target_pct = a; else args.target_eur = a;
+    }
+    if (v.type === "limit") args.category = v.category;
+    if (v.days) { const n = parseInt(v.days, 10); if (!(n >= 1 && n <= 31)) { s.error = "Days: 1 to 31"; return render(); } args.target_days = n; }
+    else if (v.type === "no_spend") { s.error = "How many days?"; return render(); }
+    if (v.type === "avoid" && !args.title) { s.error = "Name it, like “No chips”"; return render(); }
+    if (s.original) args.goal_id = s.original.id; else { args.account = S.account; args.type = v.type; }
+    s.busy = true; render();
+    try { await callTool("save_goal", args); S.screen = null; toast("Saved"); ensureExtra(true); }
+    catch (e) { s.busy = false; s.error = e.message; render(); }
+  };
+  const rm = q("#g-remove");
+  if (rm) rm.onclick = async () => {
+    try { await callTool("save_goal", { goal_id: s.original.id, remove: true }); S.screen = null; toast("Removed"); ensureExtra(true); }
+    catch (e) { s.error = e.message; render(); }
+  };
+}
+
+/* --- taps on the v4 tabs --- */
+function bindExtra() {
+  const on = (sel, fn) => { const el = q(sel); if (el) el.onclick = fn; };
+  const x = S.x.data;
+  bindLine();
+  on("#go-goals", () => { S.view = "goals"; render(); });
+  qa("[data-range]").forEach(b => b.onclick = () => { S.range = b.dataset.range; render(); });
+  on("#add-coins", () => {
+    const eurs = S.data.accounts.filter(isMoney);
+    const cash = (eurs.find(a => a.kind === "spending") || eurs[0] || {}).name || "";
+    const coin = S.data.accounts.find(a => a.name === S.account);
+    open({ kind: "coin-form", side: "buy", coin, v: { units: "", amount: "", cash, date: todayISO() } });
+  });
+  on("#notes-edit", () => { S.editNotes = true; render(); });
+  on("#notes-cancel", () => { S.editNotes = false; render(); });
+  on("#notes-save", async () => {
+    const text = q("#notes-in").value;
+    try { await callTool("update_account", { name: S.account, notes: text }); S.editNotes = false; toast("Saved"); ensureExtra(true); }
+    catch (e) { toast(e.message); }
+  });
+  qa("[data-pf]").forEach(b => b.onclick = () => { S.planFilter = b.dataset.pf; render(); });
+  on("#plan-new", () => openPlanForm());
+  qa("[data-plan]").forEach(b => b.onclick = () => openPlanForm(x.plans.find(p => p.id === +b.dataset.plan)));
+  qa("[data-pay]").forEach(b => b.onclick = () => { const p = x.plans.find(y => y.id === +b.dataset.pay); open({ kind: "plan-pay", plan: p, category: p.category || "" }); });
+  qa("[data-gm]").forEach(b => b.onclick = () => {
+    const m = dt((x && x.month) || S.data.today); const n = new Date(m.getFullYear(), m.getMonth() + +b.dataset.gm, 1);
+    S.goalMonth = iso(n).slice(0, 7) === S.data.today.slice(0, 7) ? null : iso(n).slice(0, 7); render();
+  });
+  qa("[data-gm-to]").forEach(b => b.onclick = () => { S.goalMonth = b.dataset.gmTo.slice(0, 7); render(); });
+  on("#goal-new", () => openGoalForm());
+  on("#goal-repeat", async () => { try { await callTool("repeat_goals", { account: S.account }); ensureExtra(true); } catch (e) { toast(e.message); } });
+  qa("[data-goal-edit]").forEach(b => b.onclick = () => openGoalForm(x.goals.find(g => g.id === +b.dataset.goalEdit)));
+  qa("[data-tick]").forEach(b => b.onclick = async () => {
+    const g = x.goals.find(y => y.id === +b.dataset.tick), day = b.dataset.day, done = !g.held_days.includes(day);
+    g.held_days = done ? [...g.held_days, day] : g.held_days.filter(d => d !== day); render();     // instant feel
+    try { const r = await callTool("mark_goal_day", { goal_id: g.id, day, done }); Object.assign(g, r.goal); render(); }
+    catch (e) { toast(e.message); ensureExtra(true); }
+  });
 }
 
 /* period sheet */
@@ -930,7 +1652,7 @@ function renderSearch(s) {
   ${s.busy ? skeleton() : s.error ? `<div class="msg err">${esc(s.error)}</div>`
     : s.results ? renderList(s.results.transactions, null, { empty: `<div class="empty"><div class="e">🔎</div><b>Nothing found</b><p>Try another word.</p></div>` })
       + (s.results.has_more ? `<div class="note">Showing the latest ${s.results.transactions.length}. Type more to narrow it down.</div>` : "")
-    : `<div class="note">Searches all your records: shops, notes, categories and products from receipts.</div>`}`;
+    : ""}`;
 }
 let searchTimer;
 async function runSearch() {
@@ -939,7 +1661,8 @@ async function runSearch() {
   s.busy = true; render();
   const seq = ++loadSeq;
   try {
-    const args = { date_from: "2000-01-01", limit: 100 };
+    const args = { date_from: s.from || "2000-01-01", limit: 100 };
+    if (s.to) args.date_to = s.to;
     if (s.text.trim()) args.text = s.text.trim();
     if (s.category) args.category = s.category;
     if (S.account) args.account = S.account;
@@ -967,20 +1690,20 @@ const ASKS = [
 function renderAsk() {
   return sheetTop("Ask Claude") + `<div class="card" style="overflow:hidden">${ASKS.map(([e, l], i) =>
     `<button class="list-btn" data-ask="${i}"><span class="ic" style="background:var(--surface-2)">${e}</span><b>${esc(l)}</b><span class="r muted">↗</span></button>`).join("")}</div>
-    <div class="note">The question goes into the chat, and Claude answers there with your real numbers.</div>`;
+`;
 }
 function bindAsk() { qa("[data-ask]").forEach(b => b.onclick = () => ask(ASKS[+b.dataset.ask][2]())); }
 async function ask(text) {
   try {
     try { await Bridge.request("ui/message", { role: "user", content: [{ type: "text", text }] }); }
     catch { await Bridge.request("ui/message", { role: "user", content: { type: "text", text } }); }   // older hosts
-    S.screen = null; toast("Sent to Claude — see the chat");
+    S.screen = null; toast("Sent to chat");
   } catch (e) { toast("Couldn't send: " + e.message); }
 }
 
 /* add / edit a record */
 function defaultAccount(type) {
-  const accs = S.data.accounts.filter(a => a.unit === "EUR");
+  const accs = S.data.accounts.filter(isMoney);
   if (S.account && accs.some(a => a.name === S.account)) return S.account;
   const flag = type === "income" ? "is_default_income" : "is_default_expense";
   return (accs.find(a => a[flag]) || accs[0] || {}).name || "";
@@ -997,34 +1720,65 @@ function openForm(tx, category) {
   S.screen = { kind: "form", v, original: tx || null, more: !!tx && !!(tx.note || tx.tags.length), back: S.screen && S.screen.kind === "detail" ? S.screen : null };
   render();
 }
-function catOptions(selected, firstLabel) {
-  const cats = S.data.categories, parents = new Set(cats.filter(c => c.parent).map(c => c.parent));
+const sideOf = (type) => type === "income" ? "income" : "expense";
+const acctCur = (name) => ((S.data.accounts.find(a => a.name === name) || {}).currency) || "EUR";
+const fits = (c, side) => (c.side || "expense") === side || c.side === "both";
+function catOptions(selected, firstLabel, side) {
+  const cats = S.data.categories.filter(c => !side || fits(c, side)), parents = new Set(cats.filter(c => c.parent).map(c => c.parent));
   const opt = (c, label) => `<option value="${esc(c.name)}" ${c.name === selected ? "selected" : ""}>${esc(label || c.name)}</option>`;
   return `<option value="" ${selected ? "" : "selected"}>${esc(firstLabel)}</option>` +
     cats.filter(c => !c.parent && !parents.has(c.name)).map(c => opt(c)).join("") +
-    cats.filter(c => !c.parent && parents.has(c.name)).map(p => `<optgroup label="${esc(p.name)}">${opt(p, p.name + " (general)")}${cats.filter(c => c.parent === p.name).map(c => opt(c)).join("")}</optgroup>`).join("");
+    cats.filter(c => !c.parent && parents.has(c.name)).map(p => `<optgroup label="${esc(p.name)}">${opt(p, p.name + " (general)")}${cats.filter(c => c.parent === p.name).map(c => opt(c)).join("")}</optgroup>`).join("") +
+    (side ? `<option value="__new">＋ New category…</option>` : "");
+}
+function newCatBox(s, side) {
+  if (!s.newCat) return "";
+  const parents = S.data.categories.filter(c => !c.parent && fits(c, side));
+  return `<div class="card inline-new fade"><b>New ${side} category</b>
+    <div class="row2"><input id="nc-name" placeholder="Name" value="${esc(s.newCat.name)}" autofocus>
+      <select id="nc-parent" aria-label="Inside"><option value="">On its own</option>${parents.map(p => `<option value="${esc(p.name)}">In ${esc(p.name)}</option>`).join("")}</select></div>
+    <div class="row2"><button class="btn ghost" id="nc-cancel" style="height:40px">Cancel</button><button id="nc-add" ${s.newCat.busy ? "disabled" : ""}>${s.newCat.busy ? "Adding…" : "Add"}</button></div>
+    ${s.newCat.error ? `<div class="msg err">${esc(s.newCat.error)}</div>` : ""}</div>`;
+}
+function bindNewCat(s, side, done) {
+  const sel = qa("select").filter(x => [...x.options].some(o => o.value === "__new"));
+  sel.forEach(x => x.addEventListener("change", () => { if (x.value === "__new") { s.newCat = { name: "" }; x.value = ""; render(); } }, true));
+  const add = q("#nc-add"); if (!add) return;
+  q("#nc-cancel").onclick = () => { s.newCat = null; render(); };
+  q("#nc-name").onkeydown = (e) => { if (e.key === "Enter") add.click(); };
+  add.onclick = async () => {
+    const name = q("#nc-name").value.trim(), parent = q("#nc-parent").value;
+    if (!name) { s.newCat.error = "Give it a name"; return render(); }
+    s.newCat.busy = true; s.newCat.name = name; render();
+    try {
+      const args = { name, side }; if (parent) args.parent = parent;
+      await callTool("add_category", args);
+      await load({ quiet: true });
+      s.newCat = null; done(name);
+    } catch (e) { s.newCat.busy = false; s.newCat.error = e.message; render(); }
+  };
 }
 function acctOptions(selected, eurOnly) {
-  return S.data.accounts.filter(a => !eurOnly || a.unit === "EUR").map(a => `<option value="${esc(a.name)}" ${a.name === selected ? "selected" : ""}>${esc(a.name)}${a.unit !== "EUR" ? " (" + esc(a.unit) + ")" : ""}</option>`).join("");
+  return S.data.accounts.filter(a => !eurOnly || isMoney(a)).map(a => `<option value="${esc(a.name)}" ${a.name === selected ? "selected" : ""}>${esc(a.name)}${a.unit !== "EUR" ? " (" + esc(a.unit) + ")" : ""}</option>`).join("");
 }
 function renderForm(s) {
   const v = s.v, editing = !!s.original, t = v.type;
   const fixed = t === "opening";
   const coin = t === "transfer" && [v.account, v.to_account].some(n => ((S.data.accounts.find(a => a.name === n) || {}).unit || "EUR") !== "EUR");
-  const chips = t === "expense" || t === "refund" ? [...new Set([...(v.category ? [v.category] : []), ...S.data.quick_categories])].slice(0, 8) : [];
+  const hasCat = t === "expense" || t === "refund" || t === "income";
   const when = `${v.date === todayISO() ? "today" : fmt(v.date, { weekday: "short", day: "numeric", month: "short" })}${v.time ? ", " + v.time : ""}`;
   const ctx = t === "transfer" || fixed ? when : `${t === "income" ? "into" : "from"} ${v.account} · ${when}`;
   return sheetTop(editing ? "Edit record" : "New record", !!s.back) + `
   ${editing ? `<div class="note" style="margin-top:0">${esc(TYPE_LABEL[t])}</div>` : `<div class="seg">${["expense", "income", "transfer", "refund"].map(x => `<button data-type="${x}" class="${x === t ? "on" : ""}">${TYPE_LABEL[x]}</button>`).join("")}</div>`}
   ${s.error ? `<div class="msg err">${esc(s.error)}</div>` : ""}
   ${s.questions && s.questions.length ? `<div class="msg warn"><b>One more thing:</b><ul>${s.questions.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
-  <div class="amount-in"><div class="wrap"><span class="sign">${t === "expense" ? MINUS + " " : t === "income" || t === "refund" ? "+ " : ""}€</span>
+  <div class="amount-in"><div class="wrap"><span class="sign">${t === "expense" ? MINUS + " " : t === "income" || t === "refund" ? "+ " : ""}${editing ? SYM[acctCur(v.account)] || "€" : `<button id="f-cur" class="chip" style="height:34px;padding:0 10px;font-size:18px;vertical-align:middle" aria-label="Currency">${SYM[v.currency || acctCur(v.account)]}</button>`}</span>
     <input id="f-amount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(v.amount)}" aria-label="Amount" ${editing ? "" : "autofocus"}></div>
     <div class="ctx">${esc(ctx)}</div></div>
-  ${chips.length ? `<div class="label">Category</div><div class="chips">${chips.map(c => `<button class="chip ${c === v.category ? "on" : ""}" data-cat-pick="${esc(c)}">${chipIcon(c)} ${esc(c)}</button>`).join("")}
-     <span class="chip ${v.category && !chips.includes(v.category) ? "on" : ""}" style="padding:0 6px 0 12px"><select id="f-category-more" aria-label="All categories" style="border:0;background:transparent;outline:0;max-width:150px;color:inherit">${catOptions(chips.includes(v.category) ? "" : v.category, "More…")}</select></span></div>` : ""}
+  ${hasCat ? `<div class="card fields" style="margin-top:14px"><button class="field" id="f-cat-open" style="width:100%;text-align:left">
+      <label style="pointer-events:none">Category</label><span style="flex:1;display:flex;justify-content:flex-end;align-items:center;gap:8px">${v.category ? `${icon(v.category, null, 26)} <b>${esc(v.category)}</b>` : `<span class="muted">Choose</span>`} <span class="muted">›</span></span></button></div>` : ""}
   ${!fixed ? `<div class="card fields" style="margin-top:14px">
-    ${t === "income" ? `<div class="field"><label for="f-category">Category</label><select id="f-category">${catOptions(v.category, "No category")}</select></div>` : ""}
+
     ${t === "transfer" ? `<div class="field"><label for="f-account">From</label><select id="f-account">${acctOptions(v.account, false)}</select></div>
       <div class="field"><label for="f-to">To</label><select id="f-to">${acctOptions(v.to_account, false)}</select></div>
       ${coin ? `<div class="field"><label for="f-units">Coins</label><input id="f-units" inputmode="decimal" placeholder="0.05" value="${esc(v.units)}"></div>` : ""}` : ""}
@@ -1040,7 +1794,7 @@ function renderForm(s) {
       <div class="field stack"><label for="f-note">Note</label><textarea id="f-note" rows="2" placeholder="Anything you want to remember">${esc(v.note)}</textarea></div>` : ""}
   </div>
   <div class="btns"><button class="btn primary" id="f-save" ${s.busy ? "disabled" : ""}>${s.busy ? "Saving…" : "Save"}</button></div>
-  ${editing ? `<div class="note">The old values stay in the history.</div>` : ""}`;
+`;
 }
 function readForm(s) {
   const v = s.v;
@@ -1060,17 +1814,16 @@ const cleanTags = (x) => String(x || "").split(/[,#]/).map(y => y.trim().toLower
 function bindForm(s) {
   qa("[data-type]").forEach(b => b.onclick = () => {
     readForm(s); const prev = s.v.type; s.v.type = b.dataset.type;
-    if (prev !== s.v.type) { s.v.account = defaultAccount(s.v.type); s.v.category = ""; s.v.units = ""; }
+    if (prev !== s.v.type) { s.v.account = defaultAccount(s.v.type); s.v.category = ""; s.v.units = ""; s.newCat = null; s.v.currency = null; }
     s.error = null; s.questions = null; render();
   });
-  qa("[data-cat-pick]").forEach(b => b.onclick = () => { readForm(s); s.v.category = s.v.category === b.dataset.catPick ? "" : b.dataset.catPick; s.error = null; render(); });
-  const more = q("#f-category-more");
-  if (more) more.onchange = () => { readForm(s); if (more.value) s.v.category = more.value; s.error = null; render(); };
+  const co = q("#f-cat-open"); if (co) co.onclick = () => { readForm(s); open({ kind: "cat-pick", form: s, side: sideOf(s.v.type), edit: false }); };
   const sel = q("#f-category");
   if (sel) sel.onchange = () => { readForm(s); render(); };
   ["#f-account", "#f-to"].forEach(id => { const el = q(id); if (el) el.onchange = () => { readForm(s); s.v.units = ""; render(); }; });
   ["#f-date", "#f-time"].forEach(id => { const el = q(id); if (el) el.onchange = () => { readForm(s); render(); }; });
   q("#f-more").onclick = () => { readForm(s); s.more = !s.more; render(); };
+  const fc = q("#f-cur"); if (fc) fc.onclick = () => { readForm(s); s.v.currency = (s.v.currency || acctCur(s.v.account)) === "EUR" ? "USD" : "EUR"; render(); };
   q("#f-save").onclick = () => (s.original ? saveEdit(s) : saveNew(s));
   q("#f-amount").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); q("#f-save").click(); } };
 }
@@ -1080,7 +1833,7 @@ async function saveNew(s) {
   if (!amount) { s.error = "Enter an amount, like 12,50"; return render(); }
   if (!v.category && (v.type === "expense" || v.type === "refund")) { s.error = "Pick a category"; return render(); }
   if (v.type === "transfer" && v.account === v.to_account) { s.error = "Pick two different accounts"; return render(); }
-  const item = { type: v.type, amount_eur: amount, account: v.account || undefined, date: v.date || undefined };
+  const item = { type: v.type, amount, currency: v.currency || acctCur(v.account), account: v.account || undefined, date: v.date || undefined };
   if (v.time) item.time = v.time;
   if (v.category) item.category = v.category;
   if (v.type === "transfer") item.to_account = v.to_account;
@@ -1105,7 +1858,7 @@ async function commit(draftId, v) {
   const r = await callTool("save_draft", { draft_id: draftId });
   const id = r.transaction_ids[0];
   S.screen = null;
-  toast(`Saved · ${v.category || TYPE_LABEL[v.type]} ${money(cleanAmount(v.amount))}`, () => undo(id));
+  toast(`Saved · ${v.category || TYPE_LABEL[v.type]} ${money(cleanAmount(v.amount), "", v.currency || acctCur(v.account))}`, () => undo(id));
   load({ quiet: true });
 }
 async function undo(id) {
@@ -1136,7 +1889,7 @@ async function saveEdit(s) {
   try {
     const r = await callTool("update_transaction", args);
     S.screen = null;
-    toast("Changed" + (r.warnings && r.warnings.length ? " — " + r.warnings[0] : ""));
+    toast("Saved" + (r.warnings && r.warnings.length ? " — " + r.warnings[0] : ""));
     load({ quiet: true });
   } catch (e) { s.busy = false; s.error = e.message; render(); }
 }
@@ -1173,7 +1926,7 @@ function renderDetail(s) {
     ${t.type !== "revaluation" ? `<button class="btn ghost" id="d-edit">Edit</button>` : ""}
     <button class="btn danger" id="d-del" ${t.type === "revaluation" ? 'style="grid-column:1/-1"' : ""} ${s.busy ? "disabled" : ""}>${s.confirmDelete ? "Yes, delete" : "Delete"}</button>
   </div>
-  <div class="note">Deleting keeps it in the history, and you can undo it.</div>`;
+`;
 }
 function bindDetail(s) {
   const e = q("#d-edit"); if (e) e.onclick = () => openForm(s.t);
@@ -1196,9 +1949,9 @@ function bindDetail(s) {
 
 /* account form */
 function openAcctForm(a) {
-  const v = a ? { name: a.name, description: a.description || "", unit: a.unit, group: a.group_name || "",
+  const v = a ? { name: a.name, description: a.description || "", unit: a.unit, group: a.group_name || "", kind: a.kind || "other", currency: a.currency || "EUR",
                   default_for: a.is_default_expense && a.is_default_income ? "both" : a.is_default_expense ? "expense" : a.is_default_income ? "income" : "none" }
-              : { name: "", description: "", unit: "EUR", code: "", opening: "", opening_units: "", date: todayISO(), default_for: "none", group: "" };
+              : { name: "", description: "", unit: "EUR", code: "", opening: "", opening_units: "", date: todayISO(), default_for: "none", group: "", kind: "other", currency: "EUR" };
   S.screen = { kind: "acct-form", v, original: a || null, back: { kind: "accounts" } };
   render();
 }
@@ -1209,14 +1962,16 @@ function renderAcctForm(s) {
   <div class="card fields">
     <div class="field"><label for="a-name">Name</label><input id="a-name" placeholder="Daily card" value="${esc(v.name)}" ${editing ? "" : "autofocus"}></div>
     <div class="field stack"><label for="a-desc">What is it for?</label><textarea id="a-desc" rows="2" placeholder="Everyday spending; salary arrives here…">${esc(v.description)}</textarea></div>
-    ${!editing ? `<div class="field"><label for="a-unit">Holds</label><select id="a-unit"><option value="EUR" ${coin ? "" : "selected"}>Euros</option><option value="COIN" ${coin ? "selected" : ""}>Crypto coins</option></select></div>
+    ${!editing ? `<div class="field"><label for="a-unit">Holds</label><select id="a-unit"><option value="EUR" ${coin ? "" : "selected"}>Money</option><option value="COIN" ${coin ? "selected" : ""}>Crypto coins</option></select></div>
       ${coin ? `<div class="field"><label for="a-code">Coin code</label><input id="a-code" placeholder="BTC" value="${esc(v.code)}" style="text-transform:uppercase"></div>
                <div class="field"><label for="a-units">Coins now</label><input id="a-units" inputmode="decimal" placeholder="0.25" value="${esc(v.opening_units)}"></div>` : ""}
-      <div class="field"><label for="a-open">${coin ? "Euros paid" : "Balance now"}</label><input id="a-open" inputmode="decimal" placeholder="0,00" value="${esc(v.opening)}"></div>
+      <div class="field"><label for="a-open">${coin ? "Paid in total" : "Balance now"}</label><input id="a-open" inputmode="decimal" placeholder="0,00" value="${esc(v.opening)}"></div>
       <div class="field"><label for="a-date">As of</label><input id="a-date" type="date" max="${todayISO()}" value="${esc(v.date)}"></div>` : ""}
+    <div class="field"><label for="a-cur">Currency</label><select id="a-cur">${["EUR", "USD"].map(c => `<option value="${c}" ${(v.currency || (coin ? "USD" : "EUR")) === c ? "selected" : ""}>${c === "EUR" ? "Euro €" : "US dollar $"}</option>`).join("")}</select></div>
+    <div class="field"><label for="a-kind">Type</label><select id="a-kind">${Object.entries(KIND_LABEL_ACCT).map(([k, l]) => `<option value="${k}" ${v.kind === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="field"><label for="a-group">Group</label><select id="a-group"><option value="">None</option>${S.data.account_groups.map(g => `<option value="${esc(g.name)}" ${v.group === g.name ? "selected" : ""}>${esc(g.name)}</option>`).join("")}<option value="__new" ${v.group === "__new" ? "selected" : ""}>New group…</option></select></div>
     ${v.group === "__new" ? `<div class="field"><label for="a-newgroup">Group name</label><input id="a-newgroup" placeholder="Investments" value="${esc(v.newgroup || "")}"></div>` : ""}
-    ${!coin && (!editing || s.original.unit === "EUR") ? `<div class="field"><label for="a-default">Use it for</label><select id="a-default">${[["none", "—"], ["expense", "Daily spending"], ["income", "Income"], ["both", "Spending and income"]].map(([k, l]) => `<option value="${k}" ${v.default_for === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>` : ""}
+    ${!coin && (v.currency || "EUR") === "EUR" && (!editing || s.original.unit === "EUR") ? `<div class="field"><label for="a-default">Default for</label><select id="a-default">${[["none", "None"], ["expense", "Expenses"], ["income", "Income"], ["both", "Expenses & income"]].map(([k, l]) => `<option value="${k}" ${v.default_for === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>` : ""}
   </div>
   ${!editing && !coin ? `<div class="note">For a card in the red, type a minus: −50,00</div>` : ""}
   <div class="btns"><button class="btn primary" id="a-save" ${s.busy ? "disabled" : ""}>${s.busy ? "Saving…" : editing ? "Save changes" : "Create account"}</button></div>`;
@@ -1224,13 +1979,14 @@ function renderAcctForm(s) {
 function readAcct(s) {
   const v = s.v;
   for (const [k, id] of [["name", "#a-name"], ["description", "#a-desc"], ["unit", "#a-unit"], ["code", "#a-code"], ["opening", "#a-open"],
-                         ["opening_units", "#a-units"], ["date", "#a-date"], ["default_for", "#a-default"], ["group", "#a-group"], ["newgroup", "#a-newgroup"]]) {
+                         ["opening_units", "#a-units"], ["date", "#a-date"], ["default_for", "#a-default"], ["group", "#a-group"], ["newgroup", "#a-newgroup"], ["kind", "#a-kind"], ["currency", "#a-cur"]]) {
     const el = q(id); if (el) v[k] = el.value;
   }
   return v;
 }
 function bindAcctForm(s) {
-  const u = q("#a-unit"); if (u) u.onchange = () => { readAcct(s); render(); };
+  const u = q("#a-unit"); if (u) u.onchange = () => { readAcct(s); s.v.currency = s.v.unit === "COIN" ? "USD" : "EUR"; render(); };
+  const cu = q("#a-cur"); if (cu) cu.onchange = () => { readAcct(s); render(); };
   const g = q("#a-group"); if (g) g.onchange = () => { readAcct(s); render(); };
   q("#a-save").onclick = async () => {
     const v = readAcct(s), o = s.original; s.error = null;
@@ -1245,12 +2001,14 @@ function bindAcctForm(s) {
       const group = v.group === "__new" ? (v.newgroup || "").trim() : v.group;
       if (v.group === "__new" && !group) { s.error = "Give the new group a name"; return render(); }
       if (group !== (o.group_name || "")) args.group = group;
+      if (v.kind !== (o.kind || "other")) args.kind = v.kind;
+      if (v.currency !== (o.currency || "EUR")) args.currency = v.currency;
       if (Object.keys(args).length === 1) { s.error = "Nothing changed"; return render(); }
       tool = "update_account";
     } else {
       const coin = v.unit === "COIN", unit = coin ? String(v.code || "").trim().toUpperCase() : "EUR";
       if (coin && !/^[A-Z0-9]{2,10}$/.test(unit)) { s.error = "Enter the coin code, like BTC"; return render(); }
-      args = { name: v.name.trim(), unit };
+      args = { name: v.name.trim(), unit, currency: v.currency || (coin ? "USD" : "EUR") };
       if (v.description.trim()) args.description = v.description.trim();
       const raw = v.opening.trim();
       if (raw) {
@@ -1265,6 +2023,7 @@ function bindAcctForm(s) {
       }
       if (args.opening_amount_eur !== undefined && v.date && v.date !== todayISO()) { args.opening_date = v.date; args.opening_time = "00:00"; }
       if (!coin && v.default_for !== "none") args.default_for = v.default_for;
+      args.kind = coin ? "investment" : v.kind;
       tool = "add_account";
     }
     s.busy = true; render();
@@ -1328,8 +2087,12 @@ function start(view, from, to) {
     S.preset = from === m[0] && to === m[1] ? "month" : from === p[0] && to === p[1] ? "prev" : "custom";
   }
   load().then(() => {
+    const main = S.data && !S.account && S.data.accounts.find(a => a.kind === "spending");
+    if (main) { S.account = main.name; return load(); }
+  }).then(() => {
     if (view === "add") openForm();
     if (view === "accounts") open({ kind: "accounts" });
+    if (view === "calendar" && S.data) openCalendar();
   });
 }
 Bridge.on("ui/notifications/tool-input", (p) => { S.toolInput = p.arguments || {}; });
