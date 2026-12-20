@@ -34,7 +34,11 @@ from app.instructions import SERVER_INSTRUCTIONS
 from app.models import (AccountChangeOut, AddAccountOut, BalanceOut, CategoryChangeOut, ContextOut, DashboardOut,
                         FindOut, ForecastOut, MergeOut, OpenAppOut, OverviewOut, PreviewOut, QueryOut, SaveOut,
                         TransactionIn, TransactionOut, TxType, UpdateOut, VoidOut)
+from app.models import GoalChangeOut, GoalsOut, InvestmentOut, PlanChangeOut, PlansOut, WorkOut
 from app.services import accounts as accounts_service
+from app.services import coins as coins_service
+from app.services import goals as goals_service
+from app.services import plans as plans_service
 from app.services import categories as categories_service
 from app.services import dashboard as dashboard_service
 from app.services import forecast as forecast_service
@@ -113,10 +117,11 @@ apps.add_html_resource(APP_URI, APP_HTML, name="Finance Agent app", title="Finan
 @apps.tool(resource_uri=APP_URI, meta={"ui/resourceUri": APP_URI},   # flat key: for older hosts
            annotations=ToolAnnotations(title="Open the money app", read_only_hint=True))
 @logged_tool
-def open_app(view: Literal["transactions", "report", "accounts", "add"] = "transactions",
+def open_app(view: Literal["transactions", "report", "accounts", "add", "calendar"] = "transactions",
              date_from: str | None = None, date_to: str | None = None) -> OpenAppOut:
     """Open the Finance Agent app inside the chat: the transaction list, a spending report with charts,
-    the accounts with balances, and forms where the user adds, fixes or cancels records themselves.
+    the accounts with balances, a calendar of spending per day, and forms where the user adds, fixes or
+    cancels records themselves.
     Use it when the user wants to see or browse their money, or wants to enter something by hand.
     view picks the first screen; dates (YYYY-MM-DD) pick the period (default: this month)."""
     today = _now().date()
@@ -152,6 +157,26 @@ def app_transaction(transaction_id: int) -> TransactionOut:
     return found[0]
 
 
+@apps.tool(resource_uri=APP_URI, visibility=["app"],
+           annotations=ToolAnnotations(title="App work numbers", read_only_hint=True))
+@logged_tool
+def app_work(account: str, date_from: str | None = None, date_to: str | None = None) -> WorkOut:
+    """The work account's numbers for the app: profit in the period, good and bad days, last 12 months."""
+    today = _now().date()
+    start, end = dashboard_service.period(date_from, date_to, today)
+    with db.tx() as conn:
+        return goals_service.work(conn, settings().timezone, _now(), account, start, end)
+
+
+@apps.tool(resource_uri=APP_URI, visibility=["app"],
+           annotations=ToolAnnotations(title="App investment", read_only_hint=True))
+@logged_tool
+def app_investment(account: str, range: Literal["1m", "3m", "1y"] = "3m") -> InvestmentOut:
+    """A coin account for the app: coins, live price, value, gain, value over time and its notes."""
+    with db.tx() as conn:
+        return coins_service.investment(conn, settings().timezone, _now(), account, range)
+
+
 mcp = MCPServer(name="finance-agent", instructions=SERVER_INSTRUCTIONS, extensions=[apps])
 
 
@@ -177,17 +202,24 @@ def add_account(
     opening_time: str | None = None,
     default_for: Literal["expense", "income", "both"] | None = None,
     price_ref: str | None = None,
+    kind: Literal["spending", "savings", "work", "investment", "other"] | None = None,
+    currency: Literal["EUR", "USD"] | None = None,
 ) -> AddAccountOut:
     """Create an account (day-one setup or later). description = one line on what it's for (Claude reads it
     every chat). unit = EUR, or a coin code like BTC for a coin account. The opening balance is recorded at
     this moment unless opening_date/opening_time are given; for a coin account give opening_units (coins)
     and opening_amount_eur (what was paid, may be 0). default_for marks the default account for daily
-    expenses, income or both. Confirm the details with the user before calling."""
+    expenses, income or both. kind = spending (everyday card), savings, work (where income comes from),
+    investment (coins) or other; it picks the app screens (default: investment for coins, spending for the
+    daily-expense account, else other). currency = EUR or USD (a dollar account: unit=USD or currency=USD; a coin
+    account is valued in USD by default); opening_amount_eur is then IN THAT CURRENCY. Confirm the details
+    with the user before calling."""
     with db.tx() as conn:
         return accounts_service.add_account(
             conn, name=name, description=description, unit=unit, opening_amount_eur=opening_amount_eur,
             opening_units=opening_units, opening_date=opening_date, opening_time=opening_time,
-            default_for=default_for, price_ref=price_ref, tz=settings().timezone, now=_now())
+            default_for=default_for, price_ref=price_ref, tz=settings().timezone, now=_now(), kind=kind,
+            currency=currency)
 
 
 @mcp.tool(annotations=ToolAnnotations(title="Preview transactions"))
@@ -275,14 +307,15 @@ def update_transaction(
 @logged_tool
 def add_category(name: str, kind: Literal["regular", "structural", "excluded"] = "regular",
                  parent: str | None = None, description: str | None = None,
-                 aliases: list[str] | None = None, icon: str | None = None) -> CategoryChangeOut:
+                 aliases: list[str] | None = None, icon: str | None = None,
+                 side: Literal["expense", "income", "both"] | None = None) -> CategoryChangeOut:
     """Create a category. kind: regular = everyday spending (in the forecast); structural = counts as
     spending but not in the forecast (rent, travel); excluded = neither spending nor income (loans).
     parent = an existing top-level category (two levels at most). description = one line on what belongs
     here (helps choose categories later). aliases = other words for it (e.g. 'AH'). icon = one emoji (or
     'logo:ah' / 'logo:jumbo') shown in the app; leave it out to let the app pick one. Confirm with the user first."""
     with db.tx() as conn:
-        return categories_service.add_category(conn, name, kind, parent, description, aliases, icon)
+        return categories_service.add_category(conn, name, kind, parent, description, aliases, icon, side)
 
 
 @mcp.tool(annotations=ToolAnnotations(title="Change category"))
@@ -298,6 +331,7 @@ def update_category(
     remove_aliases: list[str] | None = None,
     archived: bool | None = None,
     icon: str | None = None,
+    side: Literal["expense", "income", "both"] | None = None,
 ) -> CategoryChangeOut:
     """Rename, move under a parent (or remove_parent), change kind or description, add/remove aliases,
     change the icon (one emoji, 'logo:ah', or "" to let the app pick), archive (archived=true; it disappears
@@ -307,7 +341,7 @@ def update_category(
         return categories_service.update_category(
             conn, name, new_name=new_name, kind=kind, parent=parent, remove_parent=remove_parent,
             description=description, add_aliases=add_aliases, remove_aliases=remove_aliases, archived=archived,
-            icon=icon)
+            icon=icon, side=side)
 
 
 @mcp.tool(annotations=ToolAnnotations(title="Merge categories", destructive_hint=True))
@@ -332,16 +366,23 @@ def update_account(
     group: str | None = None,
     sort_order: int | None = None,
     daily_plan_eur: Decimal | None = None,
+    kind: Literal["spending", "savings", "work", "investment", "other"] | None = None,
+    notes: str | None = None,
+    currency: Literal["EUR", "USD"] | None = None,
 ) -> AccountChangeOut:
     """Rename an account, change its description, make it the default for daily expenses/income (or none),
     put it in a group like a folder (group="Investments"; "" takes it out), set its place in the list
     (sort_order), set the user's own "safe to spend per day" plan for the daily-spending account
     (daily_plan_eur; 0 removes it and the app calculates again), archive it (only when its balance is 0) or
-    restore it. The unit can't change. Get a yes first."""
+    restore it, change its kind (spending, savings, work, investment, other: picks its app screens), or
+    replace its notes (the "About" page; plain text with light markdown), or change its currency (EUR/USD; only
+    while it has nothing but its opening balance).
+    The unit can't change. Get a yes first."""
     with db.tx() as conn:
         return accounts_service.update_account(conn, name, new_name=new_name, description=description,
                                                default_for=default_for, archived=archived, price_ref=price_ref,
-                                               group=group, sort_order=sort_order, daily_plan_eur=daily_plan_eur)
+                                               group=group, sort_order=sort_order, daily_plan_eur=daily_plan_eur,
+                                               kind=kind, notes=notes, currency=currency)
 
 
 @mcp.tool(
@@ -390,6 +431,81 @@ def account_balance(account: str | None = None, date: str | None = None) -> list
     default: now). Coin accounts give coins held and net euros put in."""
     with db.tx() as conn:
         return accounts_service.balances_on(conn, settings().timezone, _now(), account, date)
+
+
+@mcp.tool(annotations=ToolAnnotations(title="Planned payments", read_only_hint=True))
+@logged_tool
+def list_planned_payments(account: str | None = None) -> PlansOut:
+    """The planned payments still to pay (subscriptions, instalments, planned purchases), soonest first, with
+    days left (negative = overdue) and what is still due this month and next month."""
+    with db.tx() as conn:
+        return plans_service.list_plans(conn, _now().date(), account)
+
+
+@mcp.tool(annotations=ToolAnnotations(title="Plan a payment"))
+@logged_tool
+def save_planned_payment(title: str | None = None, amount_eur: Decimal | None = None, due_date: str | None = None,
+                         repeat: Literal["once", "monthly", "yearly"] | None = None, account: str | None = None,
+                         category: str | None = None, note: str | None = None, plan_id: int | None = None,
+                         remove: bool = False) -> PlanChangeOut:
+    """Add a planned payment (title, amount_eur, due_date YYYY-MM-DD; repeat once/monthly/yearly; account
+    defaults to the daily-expense account; category = an expense category), or change one (plan_id + the
+    fields to change), or take it off the list (plan_id + remove=true). Nothing is recorded as spent."""
+    with db.tx() as conn:
+        return plans_service.save_plan(conn, _now().date(), plan_id=plan_id, title=title, amount_eur=amount_eur,
+                                       due_date=due_date, repeat=repeat, account=account, category=category,
+                                       note=note, remove=remove)
+
+
+@mcp.tool(annotations=ToolAnnotations(title="Planned payment paid"))
+@logged_tool
+def mark_planned_payment_paid(plan_id: int, transaction_id: int | None = None) -> PlanChangeOut:
+    """After the payment itself was recorded (preview_transactions → save_draft), link it here: a one-off
+    plan is done, a monthly or yearly one moves to its next date."""
+    with db.tx() as conn:
+        return plans_service.mark_paid(conn, _now().date(), plan_id, transaction_id)
+
+
+@mcp.tool(annotations=ToolAnnotations(title="Goals", read_only_hint=True))
+@logged_tool
+def list_goals(account: str, month: str | None = None) -> GoalsOut:
+    """The goals of one account for a month (YYYY-MM, default this month) with their progress, and earlier
+    months as an archive. Talk about them positively: count the good days, never judge the others."""
+    with db.tx() as conn:
+        return goals_service.list_goals(conn, settings().timezone, _now(), account, month)
+
+
+@mcp.tool(annotations=ToolAnnotations(title="Set a goal"))
+@logged_tool
+def save_goal(account: str | None = None, type: Literal["avoid", "limit", "no_spend", "profit"] | None = None,
+              title: str | None = None, emoji: str | None = None, category: str | None = None,
+              target_eur: Decimal | None = None, target_pct: Decimal | None = None, target_days: int | None = None,
+              month: str | None = None, goal_id: int | None = None, remove: bool = False) -> GoalChangeOut:
+    """Add a goal for a month (default this month) or change / remove one (goal_id). Types: avoid = days
+    without something (title like "No chips"; optional target_days aim); limit = spend at most target_eur
+    (optional category); no_spend = target_days days without spending; profit = work account, target_eur
+    or target_pct of the start-of-month balance."""
+    with db.tx() as conn:
+        return goals_service.save_goal(conn, settings().timezone, _now(), goal_id=goal_id, account=account,
+                                       month=month, type=type, title=title, emoji=emoji, category=category,
+                                       target_eur=target_eur, target_pct=target_pct, target_days=target_days,
+                                       remove=remove)
+
+
+@mcp.tool(annotations=ToolAnnotations(title="Tick a goal day"))
+@logged_tool
+def mark_goal_day(goal_id: int, day: str | None = None, done: bool = True) -> GoalChangeOut:
+    """Tick (done=true) or untick a day (YYYY-MM-DD, default today) of a "days without…" goal."""
+    with db.tx() as conn:
+        return goals_service.mark_day(conn, settings().timezone, _now(), goal_id, day, done)
+
+
+@mcp.tool(annotations=ToolAnnotations(title="Repeat last month's goals"))
+@logged_tool
+def repeat_goals(account: str) -> GoalsOut:
+    """Start this month with the same goals as the last month that had any (ticks start empty)."""
+    with db.tx() as conn:
+        return goals_service.copy_goals(conn, settings().timezone, _now(), account)
 
 
 @mcp.custom_route("/health", methods=["GET"])
