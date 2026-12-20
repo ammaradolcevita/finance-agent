@@ -32,9 +32,9 @@ APP_ROLE = "finance_app"
 READER = "finance_reader"
 
 APP_TABLES_READ_WRITE = ["accounts", "categories", "transactions", "items", "drafts", "planned_payments", "goals",
-                         "goal_days"]
+                         "goal_days", "account_notes"]
 READER_VIEWS = ["v_movements", "v_account_balances", "v_spending", "v_income", "v_items",
-                "v_accounts", "v_categories", "v_planned_payments", "v_goals"]
+                "v_accounts", "v_categories", "v_planned_payments", "v_goals", "v_account_notes"]
 
 
 # --- migrations ---------------------------------------------------------------
@@ -193,7 +193,7 @@ def check() -> int:
         names = {r[0] for r in conn.execute(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")}
         expected = {"accounts", "categories", "transactions", "items", "drafts", "change_log", "planned_payments", "goals", "goal_days",
-                    "fx_rates", "schema_migrations", *READER_VIEWS}
+                    "fx_rates", "account_notes", "schema_migrations", *READER_VIEWS}
         missing = expected - names
         results.append((f"all tables and views exist ({len(expected)})", not missing))
         count = conn.execute("SELECT count(*) FROM categories").fetchone()[0]
