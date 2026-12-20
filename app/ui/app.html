@@ -2221,10 +2221,7 @@ function start(view, from, to) {
     const m = presetRange("month"), p = presetRange("prev");
     S.preset = from === m[0] && to === m[1] ? "month" : from === p[0] && to === p[1] ? "prev" : "custom";
   }
-  load().then(() => {
-    const main = S.data && !S.account && S.data.accounts.find(a => a.kind === "spending");
-    if (main) { S.account = main.name; return load(); }
-  }).then(() => {
+  load().then(() => {     // opens on "All accounts" (total + every account with its share); tap one to open it
     if (view === "add") openForm();
     if (view === "accounts") open({ kind: "accounts" });
     if (view === "calendar" && S.data) openCalendar();
