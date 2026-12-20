@@ -20,6 +20,7 @@ from app.models import (AccountGroup, CategoryGroup, CategoryTotal, CoinHolding,
                         SafeToSpend, TxRow)
 from app.services import coins as coins_service
 from app.services import fx
+from app.services import notes as notes_service
 from app.services.fx import CURRENCIES
 from app.services import forecast as forecast_service
 from app.services import plans as plans_service
@@ -322,6 +323,7 @@ def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: 
     """text / category narrow only the list (search, "show records" of a category); totals stay for the period."""
     today = now.astimezone(tz).date()
     start, end = period(date_from, date_to, today)
+    asked_start = start                    # notes follow the period asked for, even before the first record
     acc, acc_name = _account(conn, account)
     first = conn.execute(
         "SELECT min(occurred_at)::date FROM transactions WHERE status = 'active' "
@@ -344,6 +346,8 @@ def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: 
             raise UserError("unknown_category", f'No category called "{category}".')
         category_id = row[0]
     transactions, has_more = _rows(conn, start, end, acc, limit, text, category_id)
+    notes = (notes_service.list_notes(conn, acc_name, asked_start.isoformat(), end.isoformat(), text).notes
+             if acc is not None or (text and text.strip()) else [])
     accounts = list_accounts(conn)
     complete = _value_accounts(conn, accounts, today)
     accounts.sort(key=lambda a: (KIND_ORDER.get(a.kind, 3), a.sort_order, a.name.lower()))   # work, main, savings…
@@ -369,7 +373,7 @@ def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: 
         spending_groups=_groups(conn, "v_spending", start, end, prev, acc),
         income_groups=_groups(conn, "v_income", start, end, prev, acc),
         transactions=transactions, has_more=has_more, quick_categories=_quick(conn, today),
-        accounts=accounts, account_groups=folders, total_eur=total, total_complete=complete,
+        accounts=accounts, account_groups=folders, total_eur=total, total_complete=complete, notes=notes,
         currency=next((a.currency for a in accounts if a.id == acc), "EUR") if acc is not None else "EUR",
         categories=build_context(fetch_categories(conn), tz, now).categories,
     )

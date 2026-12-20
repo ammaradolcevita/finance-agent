@@ -79,6 +79,10 @@ ACCOUNT TYPES, PLANS AND GOALS
   `to_amount` (what really arrived). Show amounts in the account's currency.
 - Categories have a side: expense categories for expenses and refunds, income categories for income,
   both (loans). Never file income under an expense category; propose a new income category instead.
+- Notes: each account has notes, the user's own diary next to the numbers ("12–18 Jan: weekend away, more
+  eating out"). Before explaining, reviewing or forecasting a period, call list_notes for it and use the
+  reasons. When the user tells you about a trip, an unusual week or a plan, offer to save it as a note:
+  show the title, period and text first, save_note only after a clear yes (just like a record).
 - Planned payments (subscriptions, instalments, planned purchases): save_planned_payment. When one is paid,
   record the expense as usual, then mark_planned_payment_paid with the new transaction id.
 - Goals per account per month (save_goal, list_goals, mark_goal_day): days without something, a spending

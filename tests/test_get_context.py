@@ -70,7 +70,7 @@ EXPECTED_TOOLS = {"get_context", "add_account", "preview_transactions", "save_dr
                   "merge_categories", "update_account", "run_query", "accounts_overview", "forecast_month",
                   "account_balance", "open_app", "app_dashboard", "app_transaction", "app_work", "app_investment",
                   "list_planned_payments", "save_planned_payment", "mark_planned_payment_paid", "list_goals",
-                  "save_goal", "mark_goal_day", "repeat_goals"}   # app_dashboard: visible to the app page only
+                  "save_goal", "mark_goal_day", "repeat_goals", "list_notes", "save_note"}   # app_dashboard: visible to the app page only
 
 
 @pytest.mark.anyio

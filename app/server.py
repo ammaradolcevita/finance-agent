@@ -34,10 +34,12 @@ from app.instructions import SERVER_INSTRUCTIONS
 from app.models import (AccountChangeOut, AddAccountOut, BalanceOut, CategoryChangeOut, ContextOut, DashboardOut,
                         FindOut, ForecastOut, MergeOut, OpenAppOut, OverviewOut, PreviewOut, QueryOut, SaveOut,
                         TransactionIn, TransactionOut, TxType, UpdateOut, VoidOut)
+from app.models import NoteChangeOut, NotesOut
 from app.models import GoalChangeOut, GoalsOut, InvestmentOut, PlanChangeOut, PlansOut, WorkOut
 from app.services import accounts as accounts_service
 from app.services import coins as coins_service
 from app.services import goals as goals_service
+from app.services import notes as notes_service
 from app.services import plans as plans_service
 from app.services import categories as categories_service
 from app.services import dashboard as dashboard_service
@@ -506,6 +508,30 @@ def repeat_goals(account: str) -> GoalsOut:
     """Start this month with the same goals as the last month that had any (ticks start empty)."""
     with db.tx() as conn:
         return goals_service.copy_goals(conn, settings().timezone, _now(), account)
+
+
+@mcp.tool(annotations=ToolAnnotations(title="Account notes", read_only_hint=True))
+@logged_tool
+def list_notes(account: str | None = None, date_from: str | None = None, date_to: str | None = None,
+               text: str | None = None) -> NotesOut:
+    """The user's own notes about an account (a diary next to the numbers): why a week cost more, a trip,
+    plans. With a period (YYYY-MM-DD), returns the notes that overlap it. ALWAYS read them before explaining
+    or reviewing a period: they are the user's reasons behind the numbers."""
+    with db.tx() as conn:
+        return notes_service.list_notes(conn, account, date_from, date_to, text)
+
+
+@mcp.tool(annotations=ToolAnnotations(title="Save a note"))
+@logged_tool
+def save_note(account: str | None = None, title: str | None = None, date_from: str | None = None,
+              date_to: str | None = None, body: str | None = None, pinned: bool | None = None,
+              note_id: int | None = None, remove: bool = False) -> NoteChangeOut:
+    """Add a note to an account (account + title; optional period date_from–date_to, one date = one day;
+    body = markdown), change one (note_id + fields) or remove it (note_id + remove=true). Like a record:
+    first show the user the title, period and text you will save, and save only after a clear yes."""
+    with db.tx() as conn:
+        return notes_service.save_note(conn, note_id=note_id, account=account, title=title, date_from=date_from,
+                                       date_to=date_to, body=body, pinned=pinned, remove=remove)
 
 
 @mcp.custom_route("/health", methods=["GET"])

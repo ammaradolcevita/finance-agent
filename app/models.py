@@ -391,6 +391,8 @@ class DashboardOut(BaseModel):
     accounts: list[AccountOut]
     account_groups: list[AccountGroup] = Field(default_factory=list, description="Folders of accounts, A–Z")
     total_eur: Decimal = Field(Decimal("0"), description="All money: euro balances + coins at live price")
+    notes: list["NoteOut"] = Field(default_factory=list, description="The account's notes overlapping the period "
+                                                                      "(or matching the search text)")
     total_complete: bool = Field(True, description="False when a coin price or a USD rate was missing (≈ total)")
     currency: str = Field("EUR", description="Money fields of this answer: the chosen account's currency, else EUR")
     categories: list[CategoryOut]
@@ -524,3 +526,27 @@ class InvestmentOut(BaseModel):
     notes: str | None = None
     price_note: str | None = Field(None, description="Why there is no live price, if there isn't")
     currency: str = Field("USD", description="All money fields of this answer are in this currency")
+
+
+class NoteOut(BaseModel):
+    id: int
+    account: str
+    title: str
+    date_from: date | None = Field(None, description="Start of the period the note is about (None = no period)")
+    date_to: date | None = None
+    body: str = Field("", description="Markdown text")
+    pinned: bool = False
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
+class NotesOut(BaseModel):
+    notes: list[NoteOut]
+
+
+class NoteChangeOut(BaseModel):
+    note: NoteOut | None = None
+    message: str
+
+
+DashboardOut.model_rebuild()
