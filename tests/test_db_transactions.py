@@ -209,7 +209,7 @@ def test_find_by_note_and_by_parent_category(world):
 
 def test_coin_account_buy_and_no_overselling(world):
     conn, now = world
-    acc.add_account(conn, name="Test Coins", description="crypto", unit="btc", opening_amount_eur=D("1000"),
+    acc.add_account(conn, name="Test Coins", description="crypto", unit="btc", currency="EUR", opening_amount_eur=D("1000"),
                     opening_units=D("0.5"), opening_date=None, opening_time=None, default_for=None,
                     price_ref=None, tz=AMS, now=now - timedelta(hours=1))
     record(conn, now, T(type="transfer", amount_eur=D("500"), account="Test Main Bank", to_account="Test Coins",

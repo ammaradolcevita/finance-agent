@@ -50,7 +50,7 @@ def test_no_spending_yet_projects_zero(world):
 
 def test_forecast_needs_a_euro_account(world):
     conn, now = world
-    acc.add_account(conn, name="Test Coins", description=None, unit="BTC", opening_amount_eur=None,
+    acc.add_account(conn, name="Test Coins", description=None, unit="BTC", currency="EUR", opening_amount_eur=None,
                     opening_units=None, opening_date=None, opening_time=None, default_for=None, price_ref=None,
                     tz=AMS, now=now)
     with pytest.raises(UserError) as e:

@@ -16,7 +16,7 @@ MONTH = ("2026-06-01", "2026-06-15")          # the fixed test clock is 15 June 
 
 
 def _coin_account(conn, now):
-    acc.add_account(conn, name="Test Coins", description=None, unit="BTC", opening_amount_eur=D("500"),
+    acc.add_account(conn, name="Test Coins", description=None, unit="BTC", currency="EUR", opening_amount_eur=D("500"),
                     opening_units=D("0.01"), opening_date=None, opening_time=None, default_for=None,
                     price_ref=None, tz=AMS, now=now)
 
@@ -218,3 +218,33 @@ def test_categories_carry_an_icon(world):
     assert icons["Test Tram Beta"] == "🚋"
     with pytest.raises(UserError):
         cats.update_category(conn, "Test Tram Beta", icon="x" * 30)
+
+
+def test_account_kind_picks_the_screens_and_can_change(world):
+    conn, now = world
+    kinds = {a.name: a.kind for a in acc.list_accounts(conn)}
+    assert kinds == {"Test Card": "spending", "Test Main Bank": "other"}   # the daily card starts as spending
+    acc.update_account(conn, "Test Main Bank", kind="Work")                 # any letter case
+    assert {a.name: a.kind for a in acc.list_accounts(conn)}["Test Main Bank"] == "work"
+    acc.add_account(conn, name="Test Savings", description=None, unit="EUR", opening_amount_eur=D("10"),
+                    opening_units=None, opening_date=None, opening_time=None, default_for=None, price_ref=None,
+                    tz=AMS, now=now, kind="savings")
+    assert {a.name: a.kind for a in acc.list_accounts(conn)}["Test Savings"] == "savings"
+    logged = conn.execute("SELECT new_values->>'kind' FROM change_log WHERE entity = 'account' "
+                          "AND new_values ? 'kind'").fetchall()
+    assert logged == [("work",)]                                         # the change is in the change log
+
+
+def test_account_kind_must_be_known(world):
+    conn, _ = world
+    with pytest.raises(UserError):
+        acc.update_account(conn, "Test Card", kind="piggy bank")
+
+
+def test_coins_count_at_their_live_price_when_known(world, monkeypatch):
+    from app.services import coins
+    conn, now = world
+    _coin_account(conn, now)
+    monkeypatch.setattr(coins, "_get_json", lambda url: {"bitcoin": {"eur": 80000}})
+    d = dashboard(conn, AMS, now, *MONTH)
+    assert (d.hero.balance_eur, d.hero.coins_value_eur, d.hero.coins) == (D("1550.00"), D("800.00"), [])

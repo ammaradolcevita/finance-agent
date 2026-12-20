@@ -71,3 +71,24 @@ def world(db_conn):
 
     make_world(db_conn, FIXED_NOW)
     return db_conn, FIXED_NOW
+
+
+@pytest.fixture(autouse=True)
+def no_price_service(monkeypatch):
+    """Tests never go to the internet: the coin price service is 'unreachable' unless a test fakes an answer."""
+    from app.services import coins
+
+    def offline(url):
+        raise OSError("tests are offline")
+    coins._cache.clear()
+    monkeypatch.setattr(coins, "_get_json", offline)
+
+
+@pytest.fixture(autouse=True)
+def no_rate_service(monkeypatch):
+    """Exchange rates: offline too, unless a test fakes an answer."""
+    from app.services import fx
+
+    def offline(url):
+        raise OSError("tests are offline")
+    monkeypatch.setattr(fx, "_get_json", offline)

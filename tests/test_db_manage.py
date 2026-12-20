@@ -29,11 +29,11 @@ def test_fixing_the_amount_changes_the_balance_and_keeps_the_old_value(world):
     conn, now = world
     tid = record(conn, now, T(amount_eur=D("2.40"), category="Test Groceries Alpha")).transaction_ids[0]
     out = tx.update_transaction(conn, tid, AMS, now, amount_eur=D("2.80"))
-    assert out.changed == ["amount_eur"] and out.transaction.amount_eur == D("2.80")
+    assert out.changed == ["amount", "amount_eur"] and out.transaction.amount_eur == D("2.80")
     assert balance(conn, "Test Card") == D("147.20")
     old, new = conn.execute("SELECT old_values, new_values FROM change_log WHERE entity = 'transaction' "
                             "AND entity_id = %s AND action = 'update'", (tid,)).fetchone()
-    assert old == {"amount_eur": "2.40"} and new == {"amount_eur": "2.80"}
+    assert old == {"amount": "2.40", "amount_eur": "2.40"} and new == {"amount": "2.80", "amount_eur": "2.80"}
 
 
 def test_moving_to_another_account_moves_the_money(world):
@@ -191,7 +191,7 @@ def test_archiving_needs_a_zero_balance(world):
 
 def test_coin_account_cannot_be_a_default(world):
     conn, now = world
-    acc.add_account(conn, name="Test Coins", description=None, unit="BTC", opening_amount_eur=None,
+    acc.add_account(conn, name="Test Coins", description=None, unit="BTC", currency="EUR", opening_amount_eur=None,
                     opening_units=None, opening_date=None, opening_time=None, default_for=None, price_ref=None,
                     tz=AMS, now=now)
     with pytest.raises(UserError) as e:

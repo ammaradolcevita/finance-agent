@@ -68,7 +68,9 @@ def fake_db(monkeypatch):
 EXPECTED_TOOLS = {"get_context", "add_account", "preview_transactions", "save_draft", "find_transactions",
                   "void_transaction", "update_transaction", "add_category", "update_category",
                   "merge_categories", "update_account", "run_query", "accounts_overview", "forecast_month",
-                  "account_balance", "open_app", "app_dashboard", "app_transaction"}   # app_dashboard: visible to the app page only
+                  "account_balance", "open_app", "app_dashboard", "app_transaction", "app_work", "app_investment",
+                  "list_planned_payments", "save_planned_payment", "mark_planned_payment_paid", "list_goals",
+                  "save_goal", "mark_goal_day", "repeat_goals"}   # app_dashboard: visible to the app page only
 
 
 @pytest.mark.anyio

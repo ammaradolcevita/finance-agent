@@ -19,8 +19,9 @@ def make_world(conn, now):
                     default_for="income", now=start, **common)
     acc.add_account(conn, name="Test Card", description="daily spending", opening_amount_eur=D("150"),
                     default_for="expense", now=start, **common)
-    conn.execute("INSERT INTO categories (name, kind) VALUES ('Test Groceries Alpha', 'regular'), "
-                 "('Test Loans Zeta', 'excluded'), ('Test Rent Omega', 'structural')")
+    conn.execute("INSERT INTO categories (name, kind, side) VALUES ('Test Groceries Alpha', 'regular', 'expense'), "
+                 "('Test Loans Zeta', 'excluded', 'both'), ('Test Rent Omega', 'structural', 'expense'), "
+                 "('Test Salary Sigma', 'regular', 'income')")
 
 
 def balance(conn, name):
