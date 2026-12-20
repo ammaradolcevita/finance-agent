@@ -546,7 +546,6 @@ const SVG = {
   spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
-  note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M14.5 3.5V7.5h4M9 12h7M9 16h5"/></svg>',
   cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
   next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
   expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
@@ -667,7 +666,6 @@ function topBar() {
   return `<div class="top">
     <button class="pill" id="acct">${S.account ? acctIcon(S.account, 22) : ""} ${esc(S.account || "All accounts")} <span class="muted">▾</span></button>
     <span style="flex:1"></span>
-    ${S.account ? `<button class="icon" id="notesbtn" aria-label="Notes">${SVG.note}</button>` : ""}
     <button class="icon" id="calbtn" aria-label="Calendar">${SVG.cal}</button>
     <button class="icon" id="search" aria-label="Search">${SVG.search}</button>
     <button class="icon" id="askbtn" aria-label="Ask Claude">${SVG.spark}</button>
@@ -739,8 +737,7 @@ function renderHome(d) {
     <button class="period-line" id="period"><span class="when">${esc(rangeLabel(d.date_from, d.date_to))} <span class="chev">▾</span></span>${figures}</button>
   </div>
   ${work ? workGoalCard() : ""}
-  <div class="add-wrap"><button class="add-btn" id="add">＋ Add</button><button class="add-btn ghost" id="note-new">📝 Note</button></div>
-  ${notesStrip(d.notes)}
+  <div class="add-wrap"><button class="add-btn" id="add">＋ Add</button><button class="add-btn ghost" id="notes-open">📝 Notes</button></div>
   ${renderList(d.transactions, d)}
   ${d.has_more ? `<button class="more" id="more">Show more</button>` : ""}`;
 }
@@ -858,7 +855,7 @@ function bindMain() {
   on("#acct", () => open({ kind: "accounts" }));
   on("#search", () => open({ kind: "search", text: "", results: null }));
   on("#calbtn", () => openCalendar());
-  on("#notesbtn", () => openNotes());
+  on("#notes-open", () => openNotes());
   on("#askbtn", () => open({ kind: "ask" }));
   on("#period", () => open({ kind: "period" }));
   on("#plan", () => openPlan());
@@ -872,7 +869,7 @@ function bindMain() {
   qa("[data-view]").forEach(b => b.onclick = () => { S.view = b.dataset.view; S.editNotes = false; render(); });
   bindExtra();
   if (!S.account) bindAcctList();
-  bindNoteTaps([...((S.data && S.data.notes) || []), ...((S.x.data && S.x.data.notes && S.view === "notes") ? S.x.data.notes : [])], null);
+  if (S.view === "notes" && S.x.data && S.x.data.notes) bindNoteTaps(S.x.data.notes, null);
   qa("[data-ins]").forEach(b => b.onclick = () => { S.insight = b.dataset.ins; S.openCat = null; S.bar = null; render(); });
   qa("[data-quick]").forEach(b => b.onclick = () => openForm(null, b.dataset.quick));
   qa("[data-tx]").forEach(b => b.onclick = () => openDetail(+b.dataset.tx));
@@ -1338,7 +1335,6 @@ function renderInvestHome(d) {
     ${lineSvg(v.series)}
     <div class="note" style="margin-top:4px">Line: value · dashed: money put in</div></div>
   <div class="add-wrap"><button class="add-btn" id="add-coins">＋ Add</button></div>
-  ${notesStrip(d.notes)}
   ${renderList(d.transactions, d)}`;
 }
 
@@ -1370,13 +1366,9 @@ function noteCard(n, showAccount) {
   return `<button class="card note-card" data-note="${n.id}"><span style="font-size:18px">${n.pinned ? "📌" : "📝"}</span>
     <span class="mid">${n.date_from ? `<div class="np">${esc(periodText(n))}</div>` : ""}<div class="nt">${esc(n.title)}${showAccount ? ` <span class="muted" style="font-weight:400">· ${esc(n.account)}</span>` : ""}</div>${excerpt(n.body) ? `<div class="nx">${esc(excerpt(n.body))}</div>` : ""}</span></button>`;
 }
-function notesStrip(list, showAccount) {
-  const shown = (list || []).filter(n => !n.pinned || showAccount);
-  return shown.length ? `<div>${shown.map(n => noteCard(n, showAccount)).join("")}</div>` : "";
-}
 function renderNotesList(list) {
-  return (list.length ? list.map(n => noteCard(n)).join("") : `<div class="empty"><div class="e">📝</div><b>No notes yet</b><p>Why a week cost more, a trip, a plan: Claude reads them with your numbers.</p></div>`)
-    + `<div class="add-wrap"><button class="add-btn" id="note-new">＋ New note</button></div>`;
+  return `<div class="add-wrap" style="padding-top:4px"><button class="add-btn" id="note-new">＋ Make new note</button></div>` + (list.length ? list.map(n => noteCard(n)).join("") : `<div class="empty"><div class="e">📝</div><b>No notes yet</b><p>Why a week cost more, a trip, a plan: Claude reads them with your numbers.</p></div>`)
+    ;
 }
 function renderNotesTab() {
   const x = S.x.data && S.x.data.notes ? S.x.data : null;
@@ -1735,7 +1727,7 @@ function renderSearch(s) {
       <input id="q" type="search" placeholder="${s.category ? "Search in " + esc(s.category) : "Shop, note, product…"}" value="${esc(s.text)}" autocomplete="off" ${s.category ? "" : "autofocus"}></label></div>
   ${s.category ? `<div class="note" style="text-align:left;margin:0 4px 4px">All records in <b>${esc(s.category)}</b>${S.account ? " on " + esc(S.account) : ""} · <button class="link" id="clear-cat">clear</button></div>` : ""}
   ${s.busy ? skeleton() : s.error ? `<div class="msg err">${esc(s.error)}</div>`
-    : s.results ? notesStrip(s.results.notes, true) + renderList(s.results.transactions, null, { empty: `<div class="empty"><div class="e">🔎</div><b>Nothing found</b><p>Try another word.</p></div>` })
+    : s.results ? renderList(s.results.transactions, null, { empty: `<div class="empty"><div class="e">🔎</div><b>Nothing found</b><p>Try another word.</p></div>` })
       + (s.results.has_more ? `<div class="note">Showing the latest ${s.results.transactions.length}. Type more to narrow it down.</div>` : "")
     : ""}`;
 }
@@ -1763,7 +1755,6 @@ function bindSearch(s) {
   i.oninput = () => { s.text = i.value; clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 350); };
   const c = q("#clear-cat"); if (c) c.onclick = () => { s.category = null; s.results = null; render(); };
   qa("[data-tx]").forEach(b => b.onclick = () => openDetail(+b.dataset.tx, s));
-  bindNoteTaps((s.results && s.results.notes) || [], s);
 }
 
 /* ask Claude: ready-made questions that go into the chat */
