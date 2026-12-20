@@ -10,12 +10,14 @@ OLD_AFTER = timedelta(days=365)
 
 
 def resolve_when(date_s: str | None, time_s: str | None, tz: ZoneInfo, now: datetime) -> tuple[datetime, bool]:
-    """Returns (moment, exact). No date and no time = right now (exact). A date without a time = 12:00 local,
-    so it never slips into the previous or next day in any time zone."""
+    """Returns (moment, exact). No date and no time = right now (exact). A date without a time = 12:00 local
+    (today: right now), so it never slips into the previous or next day in any time zone."""
     now_local = now.astimezone(tz)
     if date_s is None and time_s is None:
         return now_local, True
     d = date.fromisoformat(date_s) if date_s else now_local.date()
+    if d == now_local.date() and time_s is None:
+        return now_local, False        # "today" before noon must not become 12:00 = the future
     t = time.fromisoformat(time_s) if time_s else NOON
     return datetime.combine(d, t, tzinfo=tz), time_s is not None
 

@@ -55,7 +55,7 @@ def accounts_overview(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, dat
     lines = conn.execute(
         "WITH starts AS (SELECT account_id, occurred_at AS ls FROM transactions "
         "                WHERE type = 'opening' AND status = 'active') "
-        "SELECT m.account_id, m.day, m.type, m.amount_eur, m.units, m.category_id, m.other_account_id "
+        "SELECT m.account_id, m.day, m.type, m.amount, m.units, m.category_id, m.other_account_id "   # own currency
         "FROM v_movements m LEFT JOIN starts s ON s.account_id = m.account_id "
         "WHERE m.day <= %s AND (s.ls IS NULL OR m.occurred_at >= s.ls)", (end,)).fetchall()
 
@@ -136,10 +136,11 @@ def accounts_overview(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, dat
         if end == today:
             checks.append("end balances match the current balances")
 
-    income = conn.execute("SELECT COALESCE(sum(amount_eur), 0) FROM v_income WHERE day BETWEEN %s AND %s",
-                          (start, end)).fetchone()[0]
-    spending = conn.execute("SELECT COALESCE(sum(amount_eur), 0) FROM v_spending WHERE day BETWEEN %s AND %s",
-                            (start, end)).fetchone()[0]
+    only = {"s": start, "e": end, "a": wanted}          # the chosen account only, if one was given
+    income = conn.execute("SELECT COALESCE(sum(amount_eur), 0) FROM v_income WHERE day BETWEEN %(s)s AND %(e)s "
+                          "AND (%(a)s::int IS NULL OR account_id = %(a)s)", only).fetchone()[0]
+    spending = conn.execute("SELECT COALESCE(sum(amount_eur), 0) FROM v_spending WHERE day BETWEEN %(s)s AND %(e)s "
+                            "AND (%(a)s::int IS NULL OR account_id = %(a)s)", only).fetchone()[0]
     flow_list = [Flow(source=s, target=t, amount_eur=a) for (s, t), a in sorted(flows.items(), key=lambda kv: -kv[1])
                  if a != 0 and (not wanted or accounts[wanted][0] in (s, t))]
     return OverviewOut(date_from=start, date_to=end, accounts=result, flows=flow_list,
