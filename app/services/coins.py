@@ -1,8 +1,8 @@
 """Coin accounts at live prices: coins × price, now and over time.
 
 Prices come from CoinGecko's free public API (no key, no personal data: we only send coin names like "bitcoin").
-If CoinGecko doesn't answer (it limits busy cloud servers), today's price comes from Coinbase's public price
-instead (also no key, only the coin code). Answers are kept in memory for a short time, so opening
+If CoinGecko doesn't answer (it limits busy cloud servers), today's price and the daily history come from
+Coinbase's public prices instead (also no key, only the coin code). Answers are kept in memory for a short time, so opening
 the app doesn't call the price services every time. If nothing can be reached, everything still works: the value
 just shows as unknown. Failures are logged with the reason only (never amounts or account names).
 """
@@ -32,6 +32,7 @@ COIN_IDS = {   # common coins by code; any other coin works with its CoinGecko i
     "ATOM": "cosmos", "POL": "polygon-ecosystem-token", "MATIC": "matic-network", "UNI": "uniswap"}
 SYMBOL_OF = {cid: code for code, cid in COIN_IDS.items()}   # for the backup price service, which uses codes
 FALLBACK_SPOT = "https://api.coinbase.com/v2/prices/{symbol}-{currency}/spot"
+FALLBACK_CANDLES = "https://api.exchange.coinbase.com/products/{product}/candles?granularity=86400&start={start}&end={end}"
 ID_RE = re.compile(r"^[a-z0-9-]{2,60}$")
 log = logging.getLogger("finance_agent")
 
@@ -103,13 +104,42 @@ def _backup_spot(cid: str, currency: str) -> Decimal | None:
 
 
 def price_history(cid: str, days: int, currency: str = "EUR") -> dict[date, Decimal]:
-    """Daily closing prices in `currency` for the last `days` days (UTC days)."""
+    """Daily closing prices in `currency` for the last `days` days (UTC days). Backup service if CoinGecko fails."""
     c = currency.lower()
-    data = _cached(f"hist:{cid}:{days}:{c}", HISTORY_TTL_S,
-                   lambda: _get_json(f"{API}/coins/{cid}/market_chart?vs_currency={c}&days={days}&interval=daily"))
+    try:
+        data = _cached(f"hist:{cid}:{days}:{c}", HISTORY_TTL_S,
+                       lambda: _get_json(f"{API}/coins/{cid}/market_chart?vs_currency={c}&days={days}&interval=daily"))
+        out: dict[date, Decimal] = {}
+        for ms, price in dict(data).get("prices", []):
+            out[datetime.fromtimestamp(ms / 1000, tz=timezone.utc).date()] = Decimal(str(price))
+        return out
+    except Exception as e:
+        log.warning("coin prices: CoinGecko history failed (%s); trying the backup service", _why(e))
+        backup = _backup_history(cid, days, currency)
+        if not backup:
+            raise
+        return backup
+
+
+def _backup_history(cid: str, days: int, currency: str) -> dict[date, Decimal]:
+    """Daily closing prices from Coinbase's public candles (no key), at most 300 days per request."""
+    symbol = SYMBOL_OF.get(cid)
+    if not symbol or currency.upper() not in ("EUR", "USD"):
+        return {}
     out: dict[date, Decimal] = {}
-    for ms, price in dict(data).get("prices", []):
-        out[datetime.fromtimestamp(ms / 1000, tz=timezone.utc).date()] = Decimal(str(price))
+    end = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    first = end - timedelta(days=days + 1)
+    try:
+        while end > first:
+            start = max(first, end - timedelta(days=299))
+            url = FALLBACK_CANDLES.format(product=f"{symbol}-{currency.upper()}", start=f"{start:%Y-%m-%dT%H:%M:%SZ}",
+                                          end=f"{end:%Y-%m-%dT%H:%M:%SZ}")
+            rows = _cached("candles:" + url, HISTORY_TTL_S, lambda: _get_json(url))
+            for row in list(rows):                 # [time, low, high, open, close, volume]
+                out[datetime.fromtimestamp(row[0], tz=timezone.utc).date()] = Decimal(str(row[4]))
+            end = start
+    except Exception as e:
+        log.warning("coin prices: backup history failed too (%s)", _why(e))
     return out
 
 

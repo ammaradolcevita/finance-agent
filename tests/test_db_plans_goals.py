@@ -177,16 +177,37 @@ def test_coin_account_lists_every_buy_whatever_the_period(world):
 def test_backup_price_service_when_coingecko_fails(world, monkeypatch):
     conn, now = world
     _coin_with_old_buys(conn, now)
+    import datetime as dt
 
     def fake(url):
         if "coingecko" in url:
             raise OSError("rate limited")
-        assert url == "https://api.coinbase.com/v2/prices/ETH-EUR/spot"
-        return {"data": {"amount": "40.00", "base": "ETH", "currency": "EUR"}}
+        if "/spot" in url:
+            assert url == "https://api.coinbase.com/v2/prices/ETH-EUR/spot"
+            return {"data": {"amount": "40.00", "base": "ETH", "currency": "EUR"}}
+        assert "products/ETH-EUR/candles?granularity=86400" in url
+        days = [dt.date(2026, 3, 1) + dt.timedelta(days=i) for i in range(106)]       # 1 Mar - 14 Jun, newest first
+        return [[int(dt.datetime(d.year, d.month, d.day, tzinfo=dt.timezone.utc).timestamp()), 1, 2, 3, 30, 9]
+                for d in reversed(days)]
     monkeypatch.setattr(coins, "_get_json", fake)
     inv = coins.investment(conn, AMS, now, "Test Coin C")
     assert (inv.price_eur, inv.value_eur, inv.gain_eur) == (D("40.00"), D("300.00"), D("0.00"))
-    assert "history" in inv.price_note and len(inv.trades) == 2      # value shown, only the chart is short
+    assert inv.price_note is None and len(inv.trades) == 2           # value AND chart from the backup service
+    assert inv.series[0].day == date(2026, 3, 10) and inv.series[0].value_eur == D("150.00")   # 5 coins x 30
+    assert inv.series[-1].value_eur == D("300.00")                                                # today: 7.5 x 40
+
+
+def test_chart_short_but_value_shown_when_both_histories_fail(world, monkeypatch):
+    conn, now = world
+    _coin_with_old_buys(conn, now)
+
+    def fake(url):
+        if "/spot" in url:
+            return {"data": {"amount": "40.00"}}
+        raise OSError("down")
+    monkeypatch.setattr(coins, "_get_json", fake)
+    inv = coins.investment(conn, AMS, now, "Test Coin C")
+    assert inv.value_eur == D("300.00") and "history" in inv.price_note
 
 
 def _fake_prices(monkeypatch, price=40):
