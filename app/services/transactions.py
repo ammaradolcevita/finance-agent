@@ -66,7 +66,8 @@ def side_problem(category: CategoryRow, type_: str, categories: list[CategoryRow
     fitting = [c.name for c in categories if c.side in (need, "both")][:12]
     word = "income" if need == "income" else "expense"
     article = "a" if type_ == "refund" else "an"
-    return (f'"{category.name}" is a category for {category.side}s, not for {article} {type_}. '
+    return (f'"{category.name}" is {"an income" if category.side == "income" else "an expense"} category, so it '
+            f"can't be used for {article} {type_}. "
             f"Pick an {word} category"
             + (f": {', '.join(fitting)}" if fitting else "")
             + f" — or add one with add_category(side=\"{word}\").")

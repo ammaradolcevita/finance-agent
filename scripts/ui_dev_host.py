@@ -38,7 +38,8 @@ LOCAL_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 PAGE_TOOLS = {"open_app", "app_dashboard", "app_transaction", "preview_transactions", "save_draft", "update_transaction",
               "void_transaction", "add_account", "update_account", "add_category", "update_category",
               "app_work", "app_investment", "list_planned_payments", "save_planned_payment",
-              "mark_planned_payment_paid", "list_goals", "save_goal", "mark_goal_day", "repeat_goals"}
+              "mark_planned_payment_paid", "list_goals", "save_goal", "mark_goal_day", "repeat_goals",
+              "list_notes", "save_note"}
 
 
 def _host(url: str | None) -> str | None:
@@ -75,7 +76,7 @@ CATEGORIES = [  # name, kind, parent
 ]
 
 
-SIDE = {"Salary": "income", "Side income": "income", "Loans": "both", "Client work": "income"}
+SIDE = {"Salary": "income", "Side income": "income", "Loans": "both", "Client work": "both"}
 
 
 def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
@@ -121,7 +122,6 @@ def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
                     opening_units=D("0.006"), opening_date=start.isoformat(), default_for=None, **common)
     acc.add_account(conn, name="Ethereum", description="long-term coins", unit="ETH", opening_amount_eur=D("250"),
                     opening_units=D("0.08"), opening_date=start.isoformat(), default_for=None, **common)
-    acc.update_account(conn, "Bitcoin", notes="# Why it is here\nA small long-term position (demo).\n\n## Plan\n- add a little each month\n- **don't** check the price every day")
 
     rnd = random.Random(7)
     items: list = []
@@ -192,6 +192,13 @@ def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
     goals_service.save_goal(conn, tz, now, account="Daily Card", type="limit", title="Eating out", emoji="🍜",
                             category="Cafes & eating out", target_eur=D("120"))
     goals_service.save_goal(conn, tz, now, account="Work", type="profit", title="Monthly profit", target_eur=D("500"))
+    from app.services import notes as notes_service
+    week = today - timedelta(days=today.weekday() + 7)
+    notes_service.save_note(conn, account="Daily Card", title="A busy week", date_from=week.isoformat(),
+                            date_to=(week + timedelta(days=6)).isoformat(),
+                            body="## Why more than usual\n- friends visited, **two dinners out**\n- new kitchen things")
+    notes_service.save_note(conn, account="Bitcoin", title="About", pinned=True,
+                            body="# Why it is here\nA small long-term position (demo).")
     print(f"Demo data ready: 6 accounts, {len(CATEGORIES)} categories, {len(items)} records (all temporary).")
 
 
