@@ -399,7 +399,7 @@ class DashboardOut(BaseModel):
 
 
 class OpenAppOut(BaseModel):
-    view: Literal["transactions", "report", "accounts", "add", "calendar"]
+    view: Literal["overview", "transactions", "report", "accounts", "add", "calendar"]
     date_from: date
     date_to: date
     message: str

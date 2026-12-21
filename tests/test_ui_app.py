@@ -3,6 +3,7 @@ Pure tests: no database."""
 
 import asyncio
 import re
+from pathlib import Path
 from datetime import date
 
 import pytest
@@ -74,3 +75,16 @@ def test_shop_logos_are_built_into_the_page():
 
 def test_logo_rule_matches_category_or_place():
     assert "const LOGO_RULES" in server.APP_HTML and "logoFor(name, place)" in server.APP_HTML
+
+
+def test_open_app_tells_claude_where_the_app_starts(monkeypatch):
+    from app import server
+    from app.config import load_settings
+
+    monkeypatch.setattr(server, "_settings", load_settings({"MCP_TOKEN": "a" * 43}))
+    out = server.open_app()
+    assert out.view == "overview" and '"All accounts"' in out.message
+    assert "don't see what the user does" in out.message
+    assert "main everyday account, its report" in server.open_app(view="report").message
+    html = (Path(server.__file__).parent / "ui" / "app.html").read_text(encoding="utf-8")
+    assert 'const openMain = view === "transactions" || view === "report"' in html     # only these open the main account

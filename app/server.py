@@ -119,18 +119,29 @@ apps.add_html_resource(APP_URI, APP_HTML, name="Finance Agent app", title="Finan
 @apps.tool(resource_uri=APP_URI, meta={"ui/resourceUri": APP_URI},   # flat key: for older hosts
            annotations=ToolAnnotations(title="Open the money app", read_only_hint=True))
 @logged_tool
-def open_app(view: Literal["transactions", "report", "accounts", "add", "calendar"] = "transactions",
+def open_app(view: Literal["overview", "transactions", "report", "accounts", "add", "calendar"] = "overview",
              date_from: str | None = None, date_to: str | None = None) -> OpenAppOut:
-    """Open the Finance Agent app inside the chat: the transaction list, a spending report with charts,
-    the accounts with balances, a calendar of spending per day, and forms where the user adds, fixes or
-    cancels records themselves.
-    Use it when the user wants to see or browse their money, or wants to enter something by hand.
-    view picks the first screen; dates (YYYY-MM-DD) pick the period (default: this month)."""
+    """Open the Finance Agent app inside the chat. It starts on "All accounts": the total and every account with
+    its share; the user taps an account to open its own screens. Use it when the user wants to see or browse
+    their money, or to enter something by hand.
+    view: overview (default), transactions or report (opens the main everyday account on its list or its
+    report), accounts (the accounts list), add (the form to add a record), calendar (spending per day).
+    dates (YYYY-MM-DD) pick the period of the list and report (default: this month)."""
     today = _now().date()
     start, end = dashboard_service.period(date_from, date_to, today)
-    return OpenAppOut(view=view, date_from=start, date_to=end,
-                      message="The app is open in the chat. Everything the user saves there goes through the "
-                              "same checks (preview, then their own Save tap).")
+    first = {"overview": 'the "All accounts" screen (the total and every account with its share)',
+             "transactions": "the main everyday account, its list of records",
+             "report": "the main everyday account, its report",
+             "accounts": "the list of accounts", "add": "the form to add a record",
+             "calendar": "the calendar of spending per day"}[view]
+    return OpenAppOut(view=view, date_from=start, date_to=end, message=(
+        f"The app is open in the chat on {first}. From there the user opens any account by tapping it. Main "
+        "account: Home (records by day), Plans, Goals, Insights. Savings and other accounts: Home, Insights. "
+        "Work account: profit and its goals. Coin accounts: value at today's price, gain against what was "
+        "put in, a chart (all time or custom dates) and every purchase. Every account also has Notes. "
+        "You don't see what the user does or looks at in the app; ask them, and before talking about numbers "
+        "read them with get_context, find_transactions, account_balance or accounts_overview. What they save "
+        "there goes through the same checks (preview, then their own Save tap) and is in the database at once."))
 
 
 @apps.tool(resource_uri=APP_URI, visibility=["app"],
