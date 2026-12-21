@@ -731,12 +731,13 @@ function comparison(now, prev, kind) {
 }
 
 function renderOverview(d) {
-  const row = (name, sub, value, pct, kid, pick, cur = "EUR") => `<button class="list-btn ${kid ? "in-folder" : ""}" ${pick ? `data-pick="${esc(pick)}"` : ""} style="display:block">
+  const row = (name, sub, value, pct, kid, pick, cur = "EUR", extra = "") => `<button class="list-btn ${kid ? "in-folder" : ""}" ${pick ? `data-pick="${esc(pick)}"` : ""} style="display:block">
       <div style="display:flex;gap:12px;align-items:center">${pick ? acctIcon(name) : "<span>📁</span>"}<span class="mid"><div class="title">${esc(name)}</div>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span>
-        <span class="r">${esc(money(value, "", cur))}</span><span class="pct">${pct}%</span></div>
+        <span class="r">${esc(money(value, "", cur))}${extra ? `<small>${esc(extra)}</small>` : ""}</span><span class="pct">${pct}%</span></div>
       <div class="share" style="margin-left:${kid ? 48 : 48}px"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div></button>`;
   const val = (a) => isMoney(a) ? a.balance : a.value || "0";
-  const loose = d.accounts.filter(a => !folderOf(a)).map(a => row(a.name, KIND_LABEL_ACCT[a.kind], val(a), a.share_pct || 0, false, a.name, a.currency)).join("");
+  const putIn = (a) => !isMoney(a) && a.value != null ? `${short(a.balance, a.currency)} put in` : "";   // coins: what was paid, like in the accounts list
+  const loose = d.accounts.filter(a => !folderOf(a)).map(a => row(a.name, KIND_LABEL_ACCT[a.kind], val(a), a.share_pct || 0, false, a.name, a.currency, putIn(a))).join("");
   const folders = d.account_groups.map(g => {
     const open = !closedFolders.has(g.name), n = g.accounts.length;
     const head = `<div class="folder ov" role="button" tabindex="0" data-folder="${esc(g.name)}" aria-expanded="${open}">
@@ -744,7 +745,7 @@ function renderOverview(d) {
         <span class="mid"><div class="title">${esc(g.name)}</div><div class="sub">${n} ${n === 1 ? "account" : "accounts"} · ${open ? "tap to close" : "tap to open"}</div></span>
         <span class="r">${esc(money(g.total_eur, "", "EUR"))}</span><span class="pct">${g.share_pct}%</span></div>
       ${open ? "" : `<div class="share" style="margin-left:56px"><i style="width:${Math.max(0, Math.min(100, g.share_pct))}%"></i></div>`}</div>`;
-    return head + (open ? d.accounts.filter(a => folderOf(a) === g.name).map(a => row(a.name, !isMoney(a) ? `${a.balance_units} ${a.unit}` : "", val(a), a.share_pct || 0, true, a.name, a.currency)).join("") : "");
+    return head + (open ? d.accounts.filter(a => folderOf(a) === g.name).map(a => row(a.name, !isMoney(a) ? `${a.balance_units} ${a.unit}` : "", val(a), a.share_pct || 0, true, a.name, a.currency, putIn(a))).join("") : "");
   }).join("");
   return `<div class="card hero" style="margin-top:12px">
     <div class="label">All accounts</div>
