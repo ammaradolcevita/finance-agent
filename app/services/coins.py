@@ -20,6 +20,7 @@ import psycopg
 
 from app.errors import UserError
 from app.models import InvestmentOut, PricePoint
+from app.services.notes import about_note
 
 API = "https://api.coingecko.com/api/v3"
 TIMEOUT_S = 5
@@ -177,12 +178,14 @@ def chart_period(range_: str, date_from: str | None, date_to: str | None, today:
 def investment(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, account: str, range_: str = "all",
                date_from: str | None = None, date_to: str | None = None) -> InvestmentOut:
     row = conn.execute(
-        "SELECT a.id, a.name, a.unit, a.price_ref, a.notes, b.balance_units, b.balance, b.ledger_start, a.currency "
+        "SELECT a.id, a.name, a.unit, a.price_ref, b.balance_units, b.balance, b.ledger_start, a.currency "
         "FROM accounts a JOIN v_account_balances b ON b.account_id = a.id WHERE lower(a.name) = lower(%s)",
         (account.strip(),)).fetchone()
     if not row:
         raise UserError("unknown_account", f'No account called "{account}".')
-    aid, name, unit, ref, notes, units, invested, start, currency = row      # invested: in the account's currency
+    aid, name, unit, ref, units, invested, start, currency = row      # invested: in the account's currency
+    about = about_note(conn, aid)                                      # the one "About" text: the pinned note
+    notes = about[1] if about else None
     units, invested = Decimal(units or 0), Decimal(invested or 0)
     range_ = range_ if range_ in (*RANGES, "all", "custom") else "all"
     out = InvestmentOut(account=name, unit=unit, units=units, invested_eur=invested, range=range_, notes=notes,

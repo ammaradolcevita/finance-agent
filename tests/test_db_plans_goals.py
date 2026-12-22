@@ -12,6 +12,7 @@ from app.services import accounts as acc
 from app.services import categories as cats
 from app.services import coins
 from app.services import goals
+from app.services import notes as notes_service
 from app.services import plans
 from app.services.dashboard import dashboard
 from tests.helpers import AMS, preview, record
@@ -142,6 +143,13 @@ def test_investment_value_over_time_with_a_fake_price_service(world, monkeypatch
     assert {a.name: a.kind for a in acc.list_accounts(conn)}["Test Coin A"] == "investment"
     acc.update_account(conn, "Test Coin A", notes="# Why\nLong term.")
     assert coins.investment(conn, AMS, now, "Test Coin A").notes == "# Why\nLong term."
+    # one "About" text only: the coin screen and the notes list show the same, even after a second edit
+    acc.update_account(conn, "Test Coin A", notes="Changed my mind.")
+    about = [n for n in notes_service.list_notes(conn, "Test Coin A").notes if n.title == "About"]
+    assert len(about) == 1 and about[0].pinned and about[0].body == "Changed my mind."
+    assert coins.investment(conn, AMS, now, "Test Coin A").notes == "Changed my mind."
+    acc.update_account(conn, "Test Coin A", notes="")                       # empty text removes it
+    assert coins.investment(conn, AMS, now, "Test Coin A").notes is None
 
 
 def test_no_price_service_no_crash(world):

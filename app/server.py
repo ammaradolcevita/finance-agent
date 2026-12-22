@@ -390,7 +390,7 @@ def update_account(
     (sort_order), set the user's own "safe to spend per day" plan for the daily-spending account
     (daily_plan_eur; 0 removes it and the app calculates again), archive it (only when its balance is 0) or
     restore it, change its kind (spending, savings, work, investment, other: picks its app screens), or
-    replace its notes (the "About" page; plain text with light markdown), or change its currency (EUR/USD; only
+    replace its "About" text (the pinned "About" note; light markdown; "" removes it), or change its currency (EUR/USD; only
     while it has nothing but its opening balance).
     The unit can't change. Get a yes first."""
     with db.tx() as conn:

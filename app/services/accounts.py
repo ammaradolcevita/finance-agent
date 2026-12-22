@@ -15,6 +15,7 @@ from psycopg.types.json import Jsonb
 from app.errors import UserError
 from app.models import AccountChangeOut, AccountOut, AddAccountOut, BalanceOut
 from app.services import fx
+from app.services import notes as notes_service
 from app.services.dates import check_when, resolve_when
 from app.services.fx import CURRENCIES
 from app.services.resolve import Candidate, resolve
@@ -319,10 +320,10 @@ def update_account(conn: psycopg.Connection, name: str, *, new_name: str | None 
                                        daily_plan_eur, kind, notes)):
                 account = next(a for a in list_accounts(conn, include_archived=True) if a.id == aid)
                 return AccountChangeOut(account=account, warnings=[])
-    if notes is not None:                     # the account's own notes ("About"); not in the change log
+    if notes is not None:                     # the account's "About" text = its pinned "About" note (logged there)
         if len(notes) > 20000:
             raise UserError("too_long", "Notes can be at most 20 000 characters.")
-        conn.execute("UPDATE accounts SET notes = %s WHERE id = %s", (notes.strip() or None, aid))
+        notes_service.set_about(conn, aid, notes)
         if all(v is None for k, v in locals().items() if k in ("new_name", "description", "default_for", "archived",
                "price_ref", "group", "sort_order", "daily_plan_eur", "kind")):
             account = next(a for a in list_accounts(conn, include_archived=True) if a.id == aid)

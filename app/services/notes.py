@@ -112,6 +112,35 @@ def save_note(conn: psycopg.Connection, *, note_id: int | None = None, account: 
     return NoteChangeOut(note=_note(conn.execute(SELECT + "WHERE n.id = %s", (note_id,)).fetchone()), message=msg)
 
 
+# --- the account's "About" text ----------------------------------------------------------
+# There is exactly ONE place for it: the pinned note titled "About" with no period. The old column
+# accounts.notes (migration 005) is no longer read or written; migration 007 copied it into this note.
+
+ABOUT = "About"
+
+
+def about_note(conn: psycopg.Connection, account_id: int) -> tuple[int, str] | None:
+    """(note id, text) of the account's "About" note, or None."""
+    return conn.execute("SELECT id, body FROM account_notes WHERE account_id = %s AND status = 'active' AND pinned "
+                        "AND lower(title) = lower(%s) AND date_from IS NULL ORDER BY id LIMIT 1",
+                        (account_id, ABOUT)).fetchone()
+
+
+def set_about(conn: psycopg.Connection, account_id: int, body: str) -> None:
+    """Replace the "About" text (creates the pinned note if missing); empty text removes it."""
+    found = about_note(conn, account_id)
+    text = body.strip()
+    if not text:
+        if found:
+            save_note(conn, note_id=found[0], remove=True)
+        return
+    if found:
+        save_note(conn, note_id=found[0], body=text)
+    else:
+        name = conn.execute("SELECT name FROM accounts WHERE id = %s", (account_id,)).fetchone()[0]
+        save_note(conn, account=name, title=ABOUT, body=text, pinned=True)
+
+
 def _log(conn: psycopg.Connection, note_id: int, action: str, old: dict, new: dict) -> None:
     """Only the title goes into the change log; the text itself stays in the note."""
     conn.execute("INSERT INTO change_log (entity, entity_id, action, old_values, new_values) "
