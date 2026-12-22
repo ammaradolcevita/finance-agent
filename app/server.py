@@ -35,7 +35,7 @@ from app.models import (AccountChangeOut, AddAccountOut, BalanceOut, CategoryCha
                         FindOut, ForecastOut, MergeOut, OpenAppOut, OverviewOut, PreviewOut, QueryOut, SaveOut,
                         TransactionIn, TransactionOut, TxType, UpdateOut, VoidOut)
 from app.models import AnalysisOut, NoteChangeOut, NotesOut
-from app.models import GoalChangeOut, GoalsOut, InvestmentOut, PlanChangeOut, PlansOut, SavingsOut, WorkOut
+from app.models import GoalChangeOut, GoalsOut, InvestmentOut, PlanChangeOut, PlansOut, SavingsOut, SearchOut, WorkOut
 from app.services import accounts as accounts_service
 from app.services import analysis as analysis_service
 from app.services import coins as coins_service
@@ -43,6 +43,7 @@ from app.services import goals as goals_service
 from app.services import notes as notes_service
 from app.services import plans as plans_service
 from app.services import savings as savings_service
+from app.services import search as search_service
 from app.services import categories as categories_service
 from app.services import dashboard as dashboard_service
 from app.services import forecast as forecast_service
@@ -202,6 +203,19 @@ def app_savings(account: str) -> SavingsOut:
     what came in and went out this month, and every record."""
     with db.tx() as conn:
         return savings_service.savings(conn, settings().timezone, _now(), account)
+
+
+@apps.tool(resource_uri=APP_URI, visibility=["app"],
+           annotations=ToolAnnotations(title="App search", read_only_hint=True))
+@logged_tool
+def app_search(text: str | None = None, account: str | None = None, date_from: str | None = None,
+               date_to: str | None = None, category: str | None = None,
+               type: Literal["expense", "income", "transfer", "refund"] | None = None, limit: int = 60) -> SearchOut:
+    """The app's search: all records (newest first) narrowed by text or amount, account, period, category or type, with
+    suggestions of existing products, places and categories while the user types."""
+    with db.tx() as conn:
+        return search_service.search(conn, settings().timezone, _now(), text, account, date_from, date_to, category,
+                                     type, limit)
 
 
 mcp = MCPServer(name="finance-agent", instructions=SERVER_INSTRUCTIONS, extensions=[apps])

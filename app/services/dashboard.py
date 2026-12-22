@@ -9,6 +9,7 @@ All numbers, signs and groupings are decided here (SQL + Python), never in the b
 """
 
 import calendar
+import re
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
@@ -154,11 +155,56 @@ def _look(type_: str, amount: Decimal, kind: str | None, from_acc: int, to_acc: 
     return ("−" if amount < 0 else "+"), "neutral", False          # opening, revaluation
 
 
-def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, limit: int,
-          text: str | None = None, category_id: int | None = None) -> tuple[list[TxRow], bool]:
-    like = None
+def plain(column: str) -> str:
+    """Fixed SQL that makes text easy to compare: small letters, and "ё" is the same letter as "е"."""
+    return f"translate(lower({column}), 'ё', 'е')"
+
+
+def like_pattern(text: str) -> str:
+    """What the user typed, as a "contains" pattern: %, _ and \\ are ordinary characters here."""
+    typed = text.strip().lower().replace("ё", "е").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{typed}%"
+
+
+def amount_typed(text: str) -> tuple[Decimal, Decimal] | None:
+    """An amount typed into the search: "12,50" or "€ 12.5" means exactly that, "12" means 12.00 to 12.99."""
+    m = re.fullmatch(r"[€$]?\s*(\d{1,9})(?:[.,](\d{1,2}))?\s*[€$]?", text.strip())
+    if not m:
+        return None
+    if m[2] is None:
+        return Decimal(m[1]), Decimal(m[1]) + Decimal("0.99")
+    exact = Decimal(f"{m[1]}.{m[2]}")
+    return exact, exact
+
+
+def row_filter(start: date, end: date, acc: int | None, text: str | None = None, category_id: int | None = None,
+               everything: bool = False, type_: str | None = None) -> tuple[str, dict]:
+    """(WHERE conditions, their values) for records t with category c and its parent p. Over all accounts the work
+    account's own records are left out, unless `everything` (search looks everywhere)."""
+    where = ("t.status = 'active' AND t.occurred_at::date BETWEEN %(start)s AND %(end)s "
+             "AND (%(acc)s::int IS NULL OR t.account_id = %(acc)s OR t.to_account_id = %(acc)s) "
+             "AND (%(acc)s::int IS NOT NULL OR %(everything)s OR t.type = 'transfer' "
+             "     OR t.account_id NOT IN (SELECT id FROM accounts WHERE kind = 'work')) "
+             "AND (%(cat)s::int IS NULL OR c.id = %(cat)s OR c.parent_id = %(cat)s) "
+             "AND (%(type)s::text IS NULL OR t.type = %(type)s) ")
+    params = {"start": start, "end": end, "acc": acc, "cat": category_id, "everything": everything, "type": type_}
     if text and text.strip():
-        like = "%" + text.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        fields = " OR ".join(f"{plain(f)} LIKE %(like)s" for f in ("t.merchant", "t.context", "t.note", "c.name", "p.name"))
+        price = amount_typed(text) if everything else None
+        if price:                                  # "12,50" also finds that amount, on the record or on a product
+            fields += (" OR t.amount BETWEEN %(low)s AND %(high)s OR t.amount_eur BETWEEN %(low)s AND %(high)s OR EXISTS "
+                       "(SELECT 1 FROM items i WHERE i.transaction_id = t.id AND i.price_eur BETWEEN %(low)s AND %(high)s)")
+            params["low"], params["high"] = price
+        where += (f"AND ({fields} OR EXISTS (SELECT 1 FROM items i WHERE i.transaction_id = t.id "
+                  f"AND ({plain('i.name_raw')} LIKE %(like)s OR {plain('i.name_clean')} LIKE %(like)s))) ")
+        params["like"] = like_pattern(text)
+    return where, params
+
+
+def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, limit: int,
+          text: str | None = None, category_id: int | None = None, everything: bool = False,
+          type_: str | None = None) -> tuple[list[TxRow], bool]:
+    where, params = row_filter(start, end, acc, text, category_id, everything, type_)
     rows = conn.execute(
         "SELECT t.id, t.occurred_at, t.occurred_at::date, t.type, "
         "       CASE WHEN %(acc)s::int IS NULL THEN t.amount_eur WHEN t.to_account_id = %(acc)s THEN t.to_amount "
@@ -166,31 +212,22 @@ def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, lim
         "       a.name, ta.name, c.name, p.name, c.kind, t.merchant, t.context, t.note, t.tags, t.units, t.unit,"
         "       (SELECT count(*) FROM items i WHERE i.transaction_id = t.id), "
         "       (SELECT string_agg(COALESCE(i.name_clean, i.name_raw), ', ' ORDER BY i.id) FROM items i "
-        "        WHERE i.transaction_id = t.id) "
+        "        WHERE i.transaction_id = t.id), t.amount, a.currency "
         "FROM transactions t JOIN accounts a ON a.id = t.account_id "
         "LEFT JOIN accounts ta ON ta.id = t.to_account_id LEFT JOIN categories c ON c.id = t.category_id "
         "LEFT JOIN categories p ON p.id = c.parent_id "
-        "WHERE t.status = 'active' AND t.occurred_at::date BETWEEN %(start)s AND %(end)s "
-        "AND (%(acc)s::int IS NULL OR t.account_id = %(acc)s OR t.to_account_id = %(acc)s) "
-        "AND (%(acc)s::int IS NOT NULL OR t.type = 'transfer' "
-        "     OR t.account_id NOT IN (SELECT id FROM accounts WHERE kind = 'work')) "
-        "AND (%(cat)s::int IS NULL OR c.id = %(cat)s OR c.parent_id = %(cat)s) "
-        "AND (%(like)s::text IS NULL OR t.merchant ILIKE %(like)s OR t.context ILIKE %(like)s "
-        "     OR t.note ILIKE %(like)s OR c.name ILIKE %(like)s "
-        "     OR p.name ILIKE %(like)s OR EXISTS (SELECT 1 FROM items i WHERE i.transaction_id = t.id "
-        "     AND (i.name_raw ILIKE %(like)s OR i.name_clean ILIKE %(like)s))) "
-        "ORDER BY t.occurred_at DESC, t.id DESC LIMIT %(limit)s",
-        {"start": start, "end": end, "acc": acc, "limit": limit + 1, "like": like, "cat": category_id}).fetchall()
+        f"WHERE {where}"
+        "ORDER BY t.occurred_at DESC, t.id DESC LIMIT %(limit)s", {**params, "limit": limit + 1}).fetchall()
     out = []
     for r in rows[:limit]:
         (tid, when, day, type_, amount, from_acc, to_acc, account, to_account, category, parent, kind,
-         merchant, context, note, tags, units, unit, items_count, items_text) = r
+         merchant, context, note, tags, units, unit, items_count, items_text, own, own_currency) = r
         sign, tone, counts = _look(type_, amount, kind, from_acc, to_acc, acc)
         out.append(TxRow(id=tid, occurred_at=when, day=day, type=type_, amount_eur=abs(amount), sign=sign,
                          tone=tone, counts=counts, account=account, to_account=to_account, category=category,
                          parent=parent, merchant=merchant, context=context, original_note=note,
                          tags=list(tags or []), units=units, unit=unit, items_count=items_count,
-                         items_text=items_text))
+                         items_text=items_text, own_amount=abs(own), own_currency=own_currency))
     return out, len(rows) > limit
 
 

@@ -387,6 +387,25 @@ class TxRow(BaseModel):
     unit: str | None = None
     items_count: int = 0
     items_text: str | None = Field(None, description="The products in one short line, for the list")
+    own_amount: Decimal | None = Field(None, description="What was recorded, in own_currency (always positive): "
+                                                         "the number to show when the record is edited")
+    own_currency: str | None = Field(None, description="Currency of the account the record belongs to")
+
+
+class SearchSuggestion(BaseModel):
+    kind: Literal["product", "place", "category"]
+    name: str
+    count: int = Field(description="In how many records")
+
+
+class SearchOut(BaseModel):
+    transactions: list[TxRow]
+    count: int = Field(description="All records found, not only the ones listed")
+    spent: Decimal = Field(description="Spending among them, in `currency`")
+    currency: str
+    has_more: bool
+    suggestions: list[SearchSuggestion] = Field(description="Existing names that contain the typed text")
+    elsewhere: int = Field(0, description="Found nothing with these filters: how many there are without them")
 
 
 class AccountGroup(BaseModel):
