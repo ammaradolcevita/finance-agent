@@ -29,7 +29,10 @@ class ItemIn(BaseModel):
     price_eur: Decimal | None = Money("Line total after discount, ONLY if known (receipt or the user said it); "
                                       "never estimate or split a total. Leave it out when unknown. Discount and "
                                       "deposit-return lines are negative", default=None)
-    discount_eur: Decimal | None = Money("Information only; already included in price_eur", default=None)
+    discount_eur: Decimal | None = Field(None, ge=0, max_digits=12, decimal_places=2,
+                                         description="Money SAVED on this line (positive), whenever the receipt or "
+                                                     "the user shows a discount; price_eur is already after it. "
+                                                     "Used for 'how much did I save on discounts'.")
 
 
 class TransactionIn(BaseModel):
@@ -143,6 +146,7 @@ class ItemPreview(BaseModel):
     quantity: Decimal
     quantity_unit: str | None = None
     price_eur: Decimal | None = Field(None, description="None = price not known (it is not 0)")
+    discount_eur: Decimal | None = Field(None, description="Money saved on this line")
 
 
 class PreviewOut(BaseModel):
@@ -588,7 +592,10 @@ DashboardOut.model_rebuild()
 
 class AnalysisItem(BaseModel):
     name: str
-    price: Decimal | None = Field(None, description="In the purchase's currency; None = not known (not 0)")
+    quantity: Decimal = Decimal(1)
+    quantity_unit: str | None = None
+    price: Decimal | None = Field(None, description="Line total, in the purchase's currency; None = not known (not 0)")
+    discount: Decimal | None = Field(None, description="Money saved on this line (already taken off the price)")
 
 
 class AnalysisTx(BaseModel):
@@ -617,6 +624,8 @@ class AnalysisFacts(BaseModel):
     source: Literal["computed"] = "computed"
     spent_eur: Decimal = Field(description="All spending in the period (refunds subtracted, loans excluded)")
     income_eur: Decimal = Field(description="Real income in the period (loans excluded)")
+    saved_on_discounts_eur: Decimal = Field(Decimal("0"), description="Money saved on discounts in the period "
+                                                                      "(sum of item discounts that were recorded)")
     by_category: list[AnalysisCategory] = Field(description="Spending per top-level category, biggest first")
 
 

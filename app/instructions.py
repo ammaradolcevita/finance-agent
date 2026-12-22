@@ -43,6 +43,11 @@ PRODUCTS AND EXTRA CONTEXT (keep them apart)
   purchase without context as having "no reason", being unplanned or unconscious: say "no extra context".
 - A story about a whole day, weekend, week or month (a trip, a stressful week, thoughts, plans, worries) is
   an account note (save_note with that period), never the context of each purchase.
+- Discounts matter to the user (how much they saved): whenever a receipt or the user shows one, put the money
+  saved in that item's discount_eur (positive; price_eur is after it). analysis_context sums them
+  (facts.saved_on_discounts_eur); v_items has discount_eur per product for questions like "what discount did I
+  get on kiwis?".
+- A count with a price per piece ("2 × 1.50") -> one item, quantity 2, price_eur = the line total 3.00.
 - Show the preview as it comes: products with prices (or "price not known"), the sum check, the context.
 
 RECORDING GUIDE (situation -> how it is recorded)

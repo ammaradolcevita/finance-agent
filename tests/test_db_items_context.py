@@ -101,3 +101,21 @@ def test_reason_can_be_fixed_but_the_original_note_never_changes(world):
     assert out.transaction.original_note == "tea 2,00 - old text"
     with pytest.raises(TypeError):
         tx.update_transaction(conn, tid, AMS, now, note="")                                     # no such field
+
+
+def test_discounts_are_kept_shown_and_summed(world):
+    from app.services import analysis
+    conn, now = world
+    p = preview(conn, now, T(amount_eur=D("15.00"), **SHOP, date="2026-06-11",
+                             items=[I(name_raw="Coffee beans", price_eur=D("11.20")),
+                                    I(name_raw="Kiwi", price_eur=D("1.30"), discount_eur=D("1.30")),
+                                    I(name_raw="Sardines", quantity=D("2"), quantity_unit="pcs", price_eur=D("2.50"))]))
+    assert "  • Kiwi — 1.30 € (saved 1.30 €)" in p.transactions[0].summary.splitlines()
+    assert "  • Sardines × 2 pcs — 2.50 €" in p.transactions[0].summary.splitlines()
+    tx.save_draft(conn, p.draft_id)
+    a = analysis.analysis_context(conn, AMS, now, "2026-06-01", "2026-06-15")
+    assert a.facts.saved_on_discounts_eur == D("1.30")
+    kiwi = next(i for t in a.transactions for i in t.items if i.name == "Kiwi")
+    assert kiwi.discount == D("1.30")
+    with pytest.raises(ValidationError):
+        I(name_raw="x", price_eur=D("1"), discount_eur=D("-1"))           # saved money is never negative

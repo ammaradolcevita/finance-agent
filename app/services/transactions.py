@@ -374,6 +374,8 @@ def _summary(p: dict, tz: ZoneInfo) -> str:
             amount_txt = "" if qty == 1 and not i.get("quantity_unit") else \
                 f" × {qty.normalize():f}{' ' + i['quantity_unit'] if i.get('quantity_unit') else ''}"
             price = f"{Decimal(i['price_eur']):.2f} {sym}" if i["price_eur"] is not None else "price not known"
+            if i.get("discount_eur") and Decimal(str(i["discount_eur"])) > 0:
+                price += f" (saved {Decimal(str(i['discount_eur'])):.2f} {sym})"
             lines.append(f"  • {i.get('name_clean') or i['name_raw']}{amount_txt} — {price}")
         lines.append(f"  {p['items_check']}")
     if p["type"] in ("expense", "refund", "income"):
@@ -418,7 +420,8 @@ def preview_transactions(conn: psycopg.Connection, transactions: list[Transactio
                   occurred_at=datetime.fromisoformat(p["occurred_at"]), items_count=len(p["items"]),
                   items=[ItemPreview(name=i.get("name_clean") or i["name_raw"], quantity=Decimal(str(i["quantity"])),
                                      quantity_unit=i.get("quantity_unit"),
-                                     price_eur=Decimal(i["price_eur"]) if i["price_eur"] is not None else None)
+                                     price_eur=Decimal(i["price_eur"]) if i["price_eur"] is not None else None,
+                                     discount_eur=Decimal(str(i["discount_eur"])) if i.get("discount_eur") else None)
                          for i in p["items"]],
                   items_check=p.get("items_check"), context=p.get("context"))
         for n, p in enumerate(payloads, start=1)

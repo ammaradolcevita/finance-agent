@@ -44,7 +44,8 @@ Views you can read (nothing else; one SELECT or WITH statement; 3 s; max 500 row
   quantity, quantity_unit, price_eur, discount_eur, price_per_unit, price_known, origin) — products of
   active purchases, one line each. price_eur NULL = price not known (never 0): use WHERE price_known for
   price trends; count every line for "how often". Totals always come from v_spending, never from items.
-  origin: receipt, chat, note_split (taken out of an older record's note).
+  origin: receipt, chat, note_split (taken out of an older record's note). price_eur = the line total (after
+  discount); discount_eur = money saved on that line (positive); price_per_unit = per kg / l / piece.
 - v_accounts(id, name, description, unit, is_default_expense, is_default_income, is_active, group_name,
   sort_order, daily_plan_eur, kind, currency) — kind: spending, savings, work, investment, other.
 - v_categories(id, name, parent, kind, description, aliases, is_active, icon, side) — side: expense / income.

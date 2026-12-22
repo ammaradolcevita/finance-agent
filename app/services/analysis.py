@@ -63,6 +63,8 @@ def analysis_context(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date
                          f"%(end)s AND {acc_filter}", p).fetchone()[0]
     income = conn.execute(f"SELECT COALESCE(sum(amount_eur), 0) FROM v_income WHERE day BETWEEN %(start)s AND "
                           f"%(end)s AND {acc_filter}", p).fetchone()[0]
+    saved = conn.execute(f"SELECT COALESCE(sum(discount_eur), 0) FROM v_items WHERE day BETWEEN %(start)s AND "
+                         f"%(end)s AND {acc_filter}", p).fetchone()[0]
     by_cat = [AnalysisCategory(category=r[0], amount_eur=r[1], count=r[2]) for r in conn.execute(
         f"SELECT top_category, sum(amount_eur), count(*) FROM v_spending WHERE day BETWEEN %(start)s AND %(end)s "
         f"AND {acc_filter} GROUP BY top_category ORDER BY sum(amount_eur) DESC, top_category", p)]
@@ -80,10 +82,11 @@ def analysis_context(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date
     truncated = len(rows) > MAX_TRANSACTIONS
     rows = rows[:MAX_TRANSACTIONS]
     items: dict[int, list[AnalysisItem]] = {}
-    for tid, name, price in conn.execute(
-            "SELECT transaction_id, COALESCE(name_clean, name_raw), price_eur FROM items "
-            "WHERE transaction_id = ANY(%s) ORDER BY id", ([r[0] for r in rows],)):
-        items.setdefault(tid, []).append(AnalysisItem(name=name, price=price))
+    for tid, name, qty, unit, price, discount in conn.execute(
+            "SELECT transaction_id, COALESCE(name_clean, name_raw), quantity, quantity_unit, price_eur, discount_eur "
+            "FROM items WHERE transaction_id = ANY(%s) ORDER BY id", ([r[0] for r in rows],)):
+        items.setdefault(tid, []).append(AnalysisItem(name=name, quantity=qty, quantity_unit=unit, price=price,
+                                                      discount=discount or None))
     txs = [AnalysisTx(id=r[0], day=r[1], type=r[2], account=r[3], category=r[4], top_category=r[5],
                       merchant=r[6], amount_eur=r[7], items=items.get(r[0], []), purchase_context=r[8],
                       original_note=r[9]) for r in rows]
@@ -103,6 +106,7 @@ def analysis_context(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date
         warnings.append(f"Only the newest {MAX_TRANSACTIONS} transactions are listed; the facts still cover the whole "
                         "period. Ask for a shorter period to see every one.")
     return AnalysisOut(period_from=start, period_to=end, account=acc_name,
-                       facts=AnalysisFacts(spent_eur=Decimal(spent), income_eur=Decimal(income), by_category=by_cat),
+                       facts=AnalysisFacts(spent_eur=Decimal(spent), income_eur=Decimal(income),
+                                          saved_on_discounts_eur=Decimal(saved), by_category=by_cat),
                        transactions=txs, truncated=truncated, account_notes=account_notes, coverage=coverage,
                        server_warnings=warnings)
