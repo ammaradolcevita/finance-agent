@@ -35,13 +35,14 @@ from app.models import (AccountChangeOut, AddAccountOut, BalanceOut, CategoryCha
                         FindOut, ForecastOut, MergeOut, OpenAppOut, OverviewOut, PreviewOut, QueryOut, SaveOut,
                         TransactionIn, TransactionOut, TxType, UpdateOut, VoidOut)
 from app.models import AnalysisOut, NoteChangeOut, NotesOut
-from app.models import GoalChangeOut, GoalsOut, InvestmentOut, PlanChangeOut, PlansOut, WorkOut
+from app.models import GoalChangeOut, GoalsOut, InvestmentOut, PlanChangeOut, PlansOut, SavingsOut, WorkOut
 from app.services import accounts as accounts_service
 from app.services import analysis as analysis_service
 from app.services import coins as coins_service
 from app.services import goals as goals_service
 from app.services import notes as notes_service
 from app.services import plans as plans_service
+from app.services import savings as savings_service
 from app.services import categories as categories_service
 from app.services import dashboard as dashboard_service
 from app.services import forecast as forecast_service
@@ -191,6 +192,16 @@ def app_investment(account: str, range: Literal["1m", "3m", "1y", "all", "custom
     its notes. range: 1m / 3m / 1y back from today, all = from the first purchase, custom = date_from–date_to."""
     with db.tx() as conn:
         return coins_service.investment(conn, settings().timezone, _now(), account, range, date_from, date_to)
+
+
+@apps.tool(resource_uri=APP_URI, visibility=["app"],
+           annotations=ToolAnnotations(title="App savings", read_only_hint=True))
+@logged_tool
+def app_savings(account: str) -> SavingsOut:
+    """A savings account for the app: its balance over time with the records behind each change,
+    what came in and went out this month, and every record."""
+    with db.tx() as conn:
+        return savings_service.savings(conn, settings().timezone, _now(), account)
 
 
 mcp = MCPServer(name="finance-agent", instructions=SERVER_INSTRUCTIONS, extensions=[apps])

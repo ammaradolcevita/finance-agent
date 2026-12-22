@@ -536,6 +536,30 @@ class WorkOut(BaseModel):
     goal: GoalOut | None = Field(None, description="This month's profit goal, if set")
 
 
+class BalanceMove(BaseModel):
+    transaction_id: int
+    label: str = Field(description="Where it came from or went to: the other account, or the category")
+    direction: Literal["in", "out"]
+    amount: Decimal = Field(description="Always positive")
+
+
+class BalancePoint(BaseModel):
+    day: date
+    balance: Decimal = Field(description="At the end of that day")
+    moves: list[BalanceMove] = Field(default_factory=list)
+
+
+class SavingsOut(BaseModel):
+    account: str
+    currency: str = Field(description="All money fields are in this currency")
+    balance: Decimal
+    today: date
+    month_in: Decimal = Field(description="Money that came in this month, transfers included")
+    month_out: Decimal
+    points: list[BalancePoint] = Field(description="Balance over time from the opening on, oldest first")
+    records: list["TxRow"] = Field(description="Every record of this account, newest first, any date")
+
+
 class PricePoint(BaseModel):
     day: date
     value_eur: Decimal

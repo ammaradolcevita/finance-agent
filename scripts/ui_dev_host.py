@@ -37,7 +37,7 @@ LOCAL_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 # Only the tools the app page uses; anything else is refused (least privilege, even on the laptop).
 PAGE_TOOLS = {"open_app", "app_dashboard", "app_transaction", "preview_transactions", "save_draft", "update_transaction",
               "void_transaction", "add_account", "update_account", "add_category", "update_category",
-              "app_work", "app_investment", "list_planned_payments", "save_planned_payment",
+              "app_work", "app_investment", "app_savings", "list_planned_payments", "save_planned_payment",
               "mark_planned_payment_paid", "list_goals", "save_goal", "mark_goal_day", "repeat_goals",
               "list_notes", "save_note"}
 
@@ -114,7 +114,8 @@ def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
                     opening_amount_eur=D("240"), opening_units=None, opening_date=start.isoformat(),
                     default_for="expense", **common)
     acc.update_account(conn, "Daily Card", daily_plan_eur=D("30"))
-    acc.update_account(conn, "Main Bank", kind="savings")
+    acc.add_account(conn, name="Savings Pot", description="money put aside", unit="EUR", opening_amount_eur=D("600"),
+                    opening_units=None, opening_date=start.isoformat(), default_for=None, kind="savings", **common)
     acc.add_account(conn, name="Work", description="freelance work: client payments come in here",
                     unit="USD", opening_amount_eur=D("2000"), opening_units=None, opening_date=start.isoformat(),
                     default_for=None, kind="work", **common)
@@ -134,6 +135,13 @@ def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
                         context="allowance")]
         if day.day == 15:
             items.append(T(type="transfer", amount_eur=D("500"), account="Main Bank", to_account="Daily Card", date=d))
+        if day.day in (9, 24):                                    # savings: money put aside from work
+            items.append(T(type="transfer", amount=D("320") if day.day == 9 else D("540"), currency="USD", account="Work",
+                           to_account="Savings Pot", date=d, context="put aside"))
+        if day.day in (3, 28):                                    # savings: some goes back to the card, some is topped up
+            items.append(T(type="transfer", amount_eur=D("140") if day.day == 28 else D("60"),
+                           account="Savings Pot" if day.day == 28 else "Daily Card",
+                           to_account="Daily Card" if day.day == 28 else "Savings Pot", date=d))
         if day.day == 25:
             items.append(T(type="income", amount_eur=D("2650"), category="Salary", date=d, merchant="Employer"))
         if day.day == 5:
