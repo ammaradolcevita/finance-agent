@@ -13,6 +13,8 @@ from typing import Literal
 
 import psycopg
 
+from app.config import DEFAULT_TIMEZONE
+
 Role = Literal["owner", "app", "reader"]
 URL_VARS: dict[str, str] = {
     "owner": "DATABASE_URL",
@@ -36,10 +38,14 @@ def get_url(role: Role = "owner") -> str:
 def connect(role: Role = "owner", autocommit: bool = False) -> psycopg.Connection:
     """Open a connection as the given role. One retry: a sleeping Neon database may need a moment to wake."""
     url = get_url(role)
+    # Every session works in the user's time zone, whatever the database default says: `occurred_at::date`
+    # (the user's local day) must never depend on a setting that a restore or a role could lose.
+    tz = os.environ.get("APP_TIMEZONE", "").strip() or DEFAULT_TIMEZONE
+    options = f"-c timezone={tz}"
     try:
-        return psycopg.connect(url, autocommit=autocommit, connect_timeout=10)
+        return psycopg.connect(url, autocommit=autocommit, connect_timeout=10, options=options)
     except psycopg.OperationalError:
-        return psycopg.connect(url, autocommit=autocommit, connect_timeout=10)
+        return psycopg.connect(url, autocommit=autocommit, connect_timeout=10, options=options)
 
 
 @contextmanager

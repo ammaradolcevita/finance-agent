@@ -44,6 +44,12 @@ def test_a_write_hidden_inside_with_is_blocked_by_the_database(reader_conn):
 def test_two_statements_are_refused_by_the_database(reader_conn):
     with pytest.raises(UserError) as e:
         run_query(reader_conn, "SELECT 1; DELETE FROM transactions")
+    assert e.value.code == "sql_error"
+
+
+def test_breaking_out_of_the_row_limit_wrapper_is_still_one_statement_only(reader_conn):
+    with pytest.raises(UserError) as e:
+        run_query(reader_conn, "SELECT 1) AS x; DELETE FROM transactions; SELECT * FROM (SELECT 1")
     assert e.value.code == "sql_error" and "multiple commands" in e.value.message
 
 
@@ -144,3 +150,13 @@ def test_schema_card_lists_every_readable_view_with_its_real_columns(db_conn):
             "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = %s "
             "ORDER BY ordinal_position", (view,)).fetchall()]
         assert columns == real, f"{view}: card says {columns}, the database has {real}"
+
+
+def test_order_and_duplicate_column_names_survive_the_row_limit(reader_conn):
+    out = run_query(reader_conn, "SELECT g AS n, g * 2 AS n FROM generate_series(1, 600) g ORDER BY g DESC")
+    assert out.truncated and out.row_count == 500
+    assert out.rows[0] == [600, 1200] and [c.name for c in out.columns] == ["n", "n"]
+
+
+def test_every_session_uses_the_app_time_zone(db_conn):
+    assert db_conn.execute("SHOW timezone").fetchone()[0] == "Europe/Amsterdam"

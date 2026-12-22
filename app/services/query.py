@@ -83,7 +83,9 @@ def run_query(conn: psycopg.Connection, sql_text: str) -> QueryOut:
         conn.execute("SET LOCAL statement_timeout = '3s'")
         cur = conn.cursor()
         try:
-            cur.execute(query, prepare=True)   # prepared: the database refuses a second statement
+            # prepared: the database refuses a second statement. The LIMIT stops a huge result before it is
+            # sent: without it the whole result would be loaded into the server's memory first.
+            cur.execute(f"SELECT * FROM (\n{query}\n) AS q LIMIT {MAX_ROWS + 1}", prepare=True)
         except errors.QueryCanceled as e:
             raise UserError("timeout", "The query took longer than 3 seconds. Make it simpler or narrower "
                                        "(fewer rows, a shorter date range).") from e
