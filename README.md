@@ -1,196 +1,181 @@
 # 💶 Finance Agent
 
-**My personal accountant lives in a chat with Claude.**
-I tell it what I bought, in plain words or with a receipt photo. It records the expense in my own cloud database, and it answers any question about my money.
+### Turns Claude into your personal finance assistant, with your finance app built right into the chat.
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
-![MCP](https://img.shields.io/badge/MCP-remote%20server-black)
+![MCP](https://img.shields.io/badge/MCP-server%20%2B%20app-black)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)
 ![Render](https://img.shields.io/badge/deployed%20on-Render-46E3B7?logo=render&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-120%20passing-2ea44f)
-
----
+![Tests](https://img.shields.io/badge/tests-246%20passing-2ea44f)
 
 ## Why I built this
 
-For months I tracked every euro by hand. Every evening I sat down with the day's receipts from Albert Heijn, Jumbo and a coffee bill from DE Café. I typed each one into **Money Flow** (a budgeting app I paid for every year) category, amount, account, note. Then I checked it all against my bank.
+I used to track my money in a budgeting app called Money Flow. It cost me €17 a year, and I still did all the work myself. Every evening I sat down with my receipts and typed them in, one by one: category, amount, account, note.
 
-It was a daily chore, and it still couldn't tell me things like *which groceries got more expensive since spring, and what that costs me per month*.
+And it still couldn't answer the questions I really had, like *"which groceries got more expensive since spring?"*
 
-I was already talking to Claude every day, so I built **Finance Agent**. Now I send a receipt photo or write *"coffee 3.10 at DE Café"*. Claude records it in my own database and answers any question about my money. Under the hood, it's a remote **MCP server** with a **PostgreSQL** database, running in the cloud.
+At the same time, I was talking to Claude every day. So I thought: why can't Claude just do this for me?
 
-It started as a private project on my laptop. Now I've reworked it so anyone can use it. I removed my personal files, restructured the code and made the tools general, so they're no longer tied to my own accounts. I put it online because a working system says more than a folder on my laptop, especially while I'm applying for AI engineering roles.
+Now it does. I send a photo of a receipt or write *"coffee 3.10"*, and it's saved in my own database. I ask a question and get an answer from my real numbers. And when I want to see everything, the app opens right there in the chat.
+
+## What's inside
+
+- 🖼️ **An MCP App:** a full finance app that opens inside the conversation
+- 🛠️ **33 tools** on a remote MCP server: record, fix, search, analyse, forecast, plan
+- 🐘 **Your own PostgreSQL database** in the cloud
+- 🧠 **Claude knows the system:** your accounts and categories, how the data is stored, what it may do and what needs your "yes"
+- 🔒 **Safe by design:** the code does the maths, you approve every record, and nothing can be deleted
+
+<p align="center">
+  <img src="docs/images/app-chat.png" alt="A chat: the user writes 'coffee 3.10 and a croissant 2.40', Claude shows a preview and asks to save, then opens the app inside the chat and answers 'can I afford a 60 euro dinner on Friday?'" width="680">
+  <br><em>Record, look, ask. One conversation, and no other app to open.</em>
+</p>
 
 ---
 
-## What it looks like
-
-```
-Me:      coffee 3.10 and a stroopwafel 1.50 at Den Haag Centraal
-
-Claude:  Here's what I'll save:
-           • Expense 3.10 EUR · Cafés  · Spending card · today 08:42 · "coffee"
-           • Expense 1.50 EUR · Snacks · Spending card · today 08:42 · "stroopwafel"
-         Save both?
-
-Me:      yes
-
-Claude:  Saved ✅ You've spent 46.20 EUR on cafés this month.
-```
-
-### From a receipt photo to a record
-
-My old evening routine is now one photo. I snap the Albert Heijn receipt and send it to Claude:
-1. **Claude reads every line**, including Bonus discounts and the bottle deposit (*statiegeld*).
-2. **The code checks that the lines add up** to the receipt total. If they don't, it says so instead of saving wrong numbers.
-3. **I get a preview**, check it, and say *"yes"*.
-4. **Every item is stored with its quantity and price per unit.** Later I can ask *"how much has butter gone up since spring?"* or *"what do I usually spend at Jumbo per week?"*
+## Just ask
 
 <p align="center">
-  <img src="docs/images/receipt-demo.png" alt="A real Albert Heijn receipt sent to Claude: a short preview with items, Bonus discount and sum check, then 'yes', then saved with all 8 lines" width="620">
-  <br><em>A real receipt: one photo, one sentence, a preview that checks itself, "yes", saved.</em>
+  <img src="docs/images/app-chat-insights.png" alt="The user writes 'analyse my December'. Claude compares it with November, opens the Insights screen in the chat, and then explains last week" width="680">
+  <br><em>Claude doesn't only show that a week was expensive. It finds the purchase that explains it.</em>
 </p>
 
-Checking against the bank is now built in too. Once a month I tell Claude the real balance from my banking app. Claude puts it next to the balance the code calculated, so a forgotten payment shows up right away.
+<p align="center">
+  <img src="docs/images/app-chat-savings.png" alt="The user asks how the savings are doing. The savings chart is open in the chat, and Claude estimates when the balance reaches 3,000 euros" width="680">
+  <br><em>The chart shows what happened. The chat tells you what it means.</em>
+</p>
 
-### Things you can ask
+<p align="center"><sub>The app in these three pictures is the real one, filled with made-up demo data. The conversations are illustrations.</sub></p>
+
+**Also works:**
 
 | You say | What happens |
 |---|---|
-| *"Where did my money go this month?"* | A money flow per account: income in, transfers between accounts, spending by category, with balances that check themselves |
-| *"Will my money last until the end of the month?"* | The code calculates a baseline (average daily spending, days left, expected end balance); Claude adds context like upcoming rent and explains it |
-| *"How much did I spend on groceries vs. last month?"* | Claude writes a read-only SQL query; the database runs it under strict locks |
-| *"What did I buy yesterday?"* | Searches merchants, notes and receipt items |
-| *"It was 2.80, not 2.40"* | Fixes the record; the old value is kept in the history |
-| *"Cancel that last coffee"* | Marks it void: it stops counting but is never deleted, and can be restored |
-| *"Lent 50 to a friend"* | Recorded as a loan: money leaves the account, but it isn't counted as spending |
-| *"How often did I buy something because I was hungry?"* | Reads my notes and tags, and finds patterns |
-| *"Monthly review"* | Compares months, points out anything unusual and suggests 1–3 concrete changes |
+| *"Lent Sam 30"* | Saved as a loan, not as spending |
+| *"It was 2.80, not 2.40"* | Fixed, and the old value stays in the history |
+| *"How much has butter gone up since spring?"* | Claude compares the prices from your receipts |
+| *"Add a category for cat food"* | Done, in the chat and in the app |
 
 ---
 
-## How it works
+## A receipt is one photo
+
+<p align="center">
+  <img src="docs/images/receipt-demo.png" alt="A real supermarket receipt sent to Claude: a short preview with the items, the discount and a check of the total, then 'yes', then saved with all 8 lines" width="560">
+  <br><em>A real receipt in a real chat: one photo, a preview that checks itself, "yes", saved.</em>
+</p>
+
+Claude reads every line. The code checks that they add up to the total. You say *"yes"*, and every product is stored with its price.
+
+---
+
+## The app inside the chat
+
+Everything works by talking. The app is there for when you'd rather look or tap.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/app-goals.png" alt="Goals: a month of days with a streak"></td>
+    <td width="50%"><img src="docs/images/app-receipt.png" alt="One purchase with its place, context and every product"></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Goals: streaks and spending limits</em></td>
+    <td align="center"><em>One purchase, with every product on the receipt</em></td>
+  </tr>
+</table>
+
+Also inside: savings, investments, freelance work, planned payments, a spending calendar, notes and search. The app and the chat share one server and one database, so they always show the same thing.
+
+---
+
+# Under the hood
 
 ```mermaid
 flowchart LR
-    U["📱 Me<br/>(Claude app)"] --> C["🧠 Claude<br/>the agent"]
-    C -- "MCP over HTTPS<br/>+ Bearer token" --> S["⚙️ Finance Agent<br/>MCP server · Python<br/>(Render)"]
-    S -- "app role:<br/>add & change, never delete" --> DB[("🐘 PostgreSQL<br/>(Neon)")]
+    U["📱 You"] --> C["🧠 Claude<br/>understands, asks, explains"]
+    C -- "MCP over HTTPS<br/>+ Bearer token" --> S["⚙️ Finance Agent<br/>MCP server · Python<br/>checks and calculates"]
+    A["🖼️ MCP App<br/>opens inside the chat"] -- "tool calls<br/>through Claude's app" --> S
+    S -- "opens" --> A
+    S -- "app role:<br/>add & change, never delete" --> DB[("🐘 PostgreSQL")]
     S -- "reader role:<br/>read-only views" --> DB
 ```
 
-Three parts, each with one job:
+### The main rule: code calculates, the model talks
 
-1. **Claude is the agent.** It understands my words and photos, decides which tool to call, asks me when something is unclear, and explains the results.
-2. **The MCP server is the toolbox.** It's a Python service with **15 typed tools** (record, find, fix, void, analyse, forecast…), and it does all the checking and **all the maths**.
-3. **PostgreSQL is the memory.** Accounts, categories, transactions, receipt items and a full change history.
+Language models are great with words and unreliable with sums. So the work is split:
 
-### One request, end to end
-
-```mermaid
-sequenceDiagram
-    participant Me
-    participant Claude
-    participant Server as MCP server
-    participant DB as PostgreSQL
-    Me->>Claude: "ice cream 2.40"
-    Claude->>Server: preview_transactions(...)  [Bearer token]
-    Server->>DB: resolve category & account, store a draft
-    Server-->>Claude: draft + one-line summary (or "needs_info" questions)
-    Claude->>Me: "Save this?"
-    Me->>Claude: "yes"
-    Claude->>Server: save_draft(draft_id)
-    Server->>DB: INSERT in one transaction (idempotent)
-    Server-->>Claude: saved ✅
-```
-
-### The main design rule: code calculates, the model talks
-
-Language models are great at understanding language and bad at reliable arithmetic. So I split the work:
-
-| Claude (the LLM) | The code (Python + SQL) |
+| Claude | The code (Python + SQL) |
 |---|---|
 | Understands "coffee 3.10 yesterday" and receipt photos | Validates amounts, dates, accounts and categories |
-| Picks the right tool and asks follow-up questions | Calculates every sum, balance and forecast baseline |
-| Writes SQL for unusual questions | Runs that SQL read-only, with timeouts and row limits |
-| Explains, compares and gives advice, labelling its own estimates | Checks its own results (balances are cross-checked two ways) |
+| Picks the right tool and asks when something is unclear | Calculates balances, totals and the forecast baseline |
+| Writes SQL for unusual questions | Runs that SQL read-only, with a time limit and a row limit |
+| Explains, compares, and labels its own estimates | Checks its own results: balances are calculated in two ways |
 
 Money is stored as `NUMERIC(10,2)`, never as a float.
 
----
+### AI engineering highlights
 
-## AI engineering highlights
+- **Remote MCP server** with the official `mcp` Python SDK v2 over Streamable HTTP. Claude connects to it as a custom connector.
+- **33 typed tools.** 27 are for Claude. 6 are visible only to the app page, so they don't fill up the model's context.
+- **MCP App.** One self-contained HTML page that loads nothing from the internet and talks only through Claude's app.
+- **Context engineering in layers.** Short rules (under 2,000 characters) arrive in every chat, with today's date, the accounts and the categories. A 10-topic handbook, `app_guide`, covers the rest, from loans to the database schema, and is read only when needed.
+- **Human in the loop.** *Preview → draft → "yes" → save*. Saving is idempotent: a repeated call never creates a duplicate.
+- **No guessing.** If something is missing, the server answers with the exact questions to ask. A fuzzy name match is shown as a warning and never applied silently.
+- **Text-to-SQL with guardrails.** A read-only database role, curated views, a single statement, a 3-second timeout, and at most 500 rows.
 
-- **Remote MCP server.** Built with the official `mcp` Python SDK v2 (`MCPServer`) over **Streamable HTTP**, stateless with JSON responses. Claude connects to it as a **custom connector**.
-- **Tool design for an agent.** There are 15 tools with typed Pydantic inputs and outputs, descriptions written *for the model*, and **tool annotations** (`read_only_hint`, `destructive_hint`, `idempotent_hint`). Server **instructions** teach Claude the workflow.
-- **Human in the loop.** Every write goes *preview → draft → explicit "yes" → save*. Saving is **idempotent**: a retried call never creates a duplicate.
-- **No guessing.** When information is missing, the server answers with a `needs_info` list of exact questions, and Claude asks them instead of inventing values. A fuzzy name match (e.g. *"Grocries"*) is never applied silently; it shows up as a warning in the preview.
-- **Text-to-SQL with guardrails.** For questions no tool covers, `run_query` lets Claude write SQL. It runs as a **read-only database role** that can see only curated views. On top of that: a READ ONLY transaction, one statement only, a 3-second timeout, and limits of 500 rows / 200 KB. A **schema card** in the tool description tells the model exactly what it can query.
-- **Deterministic analytics.** `accounts_overview` (where the money went, ready for a money-flow chart) and `forecast_month` (the baseline facts) are plain, tested code. Claude reasons *on top of* them.
-- **Context engineering.** `get_context` gives Claude today's date in my time zone, the accounts with their descriptions, and the categories with aliases, at the start of every chat.
+### Security
 
----
+- **Every request needs a token**, compared in constant time. Without it the server answers `401`.
+- **Least privilege in the database.** The role the app uses has no right to delete data or change tables. Even if the model asked, PostgreSQL would refuse.
+- **Mistakes are voided, not erased.** Changes to records go into an add-only log.
+- **Text inside receipts and notes is data, never instructions.** This is one of the rules Claude gets in every chat.
+- **Private logs.** They hold the tool name, the duration and the result code, never what you bought.
+- **A pre-commit privacy guard** blocks commits that look like secrets or personal data.
 
-## Security
+### Tests
 
-The server holds real financial data, so security was part of the design from day one:
+246 tests, most of them on a **real PostgreSQL**. They leave nothing behind (every change is rolled back) and refuse to run against the production database. Some that I like:
 
-- **Authentication.** Every request needs a **Bearer token** of at least 32 characters, compared in constant time (`hmac.compare_digest`). Without it, the server returns `401`. Two tokens can be active at once, so the token can be swapped without downtime.
-- **Least privilege in the database.** Three database **roles**:
-  - `owner`, used only from my laptop for migrations;
-  - `finance_app`, which can add and change data but has **no DELETE and no DDL**;
-  - `finance_reader`, which can only read views.
+- **The handbook is tested.** Every worked example Claude can read is really previewed and saved, and the balance is checked. The documentation can't promise what the server doesn't do.
+- **SQL safety.** A write hidden inside a `WITH` query is blocked by the database itself, not by a text filter.
+- **No duplicates.** Saving the same draft twice records it once.
+- **Time zones.** A purchase just after midnight lands on the right day.
+- **Context stays in its place.** The reason for one purchase is never used to explain another. How *Claude* should handle it is written down as [eval cases for real chats](docs/evals/context_scope.md).
 
-  Even if the model asked to delete something, the database itself would refuse.
-- **Nothing is ever deleted.** Mistakes are *voided* or *fixed*, and every change is written to an add-only `change_log`.
-- **Parameterised queries only.** Data never goes into SQL strings.
-- **DNS-rebinding protection.** Only requests addressed to the server's own public hostname are accepted.
-- **Secrets stay out of the code.** They live in environment variables on Render and in a git-ignored `.env` locally. A **pre-commit privacy guard** blocks commits that look like secrets or real personal data.
-- **Private logs.** Logs record the tool name, duration and result code, never the inputs or outputs.
+### Where it runs
 
----
+| Part | Technology |
+|---|---|
+| Chat | Claude on the web, desktop and phone |
+| Server | Python 3.12, Starlette/Uvicorn on **Render** ([`render.yaml`](render.yaml)) |
+| Database | PostgreSQL on **Neon**, psycopg 3, with a separate branch for practice |
 
-## Where it runs
-
-| Part | Technology | Where |
-|---|---|---|
-| Chat and agent | Claude (custom connector) | Claude app: web, desktop, phone |
-| MCP server | Python 3.12, `mcp` SDK v2, Starlette/Uvicorn | **Render** web service (Frankfurt), deployed from this repo with a Blueprint ([`render.yaml`](render.yaml)) |
-| Database | PostgreSQL 18 with psycopg 3 | **Neon**, a managed serverless Postgres (Frankfurt), with a separate `dev` branch for practice |
-| Tests | pytest, 120 tests | Locally, against the dev database (the tests refuse to run against production) |
-
-A `git push` to `main` → Render rebuilds and redeploys automatically → `/health` says the server is alive.
-
----
-
-## Inside the repo
+<details>
+<summary><b>Inside the repo</b></summary>
 
 ```
 app/
-  server.py          the MCP server: 15 tools, /health, token check
-  auth.py            Bearer-token middleware
-  db.py              connections per database role, transactions
-  models.py          typed inputs and outputs for every tool (Pydantic)
-  instructions.py    how Claude should use the tools
-  admin.py           migrations, roles, checks, token generation
-  services/          the real logic: transactions, resolver, query,
-                     overview, forecast, accounts, categories, dates
+  server.py          the MCP server: tools, /health, token check
+  instructions.py    the short rules Claude gets in every chat
+  guide.py           the handbook, with examples that are tested
+  auth.py, db.py     token check, database roles, transactions
+  models.py          typed inputs and outputs (Pydantic)
+  services/          the logic: transactions, analysis, forecast, search,
+                     savings, goals, plans, exchange rates and more
+  ui/app.html        the app that opens inside the chat
 migrations/          SQL schema: tables, views, constraints
-tests/               120 tests: validation, saving, SQL safety, forecast, auth
-docs/                a template for Claude Project instructions
+scripts/             the privacy guard and a local host to try the app
+tests/               246 tests
 examples/            made-up demo data only
-render.yaml          one-click deploy to Render
 ```
 
-**The data model:**
-- **Tables:** accounts, categories (two levels, e.g. *Food → Groceries*), transactions (expense, income, refund, transfer, opening balance, revaluation), receipt items, drafts, and a change log.
-- **Views:** balances, spending, income, and item prices, built on top of the tables for safe reading.
+</details>
 
 ---
 
 ## Run your own copy
 
-Everyone runs their **own** server with their **own** database: no shared server, no shared data.
+Everyone runs their **own** server with their **own** database: no shared server, no shared data. Copy `.env.example` to `.env`, fill it in, then:
 
 ```bash
 uv sync                                                 # install dependencies
@@ -213,22 +198,7 @@ Then:
 
 ## How I built it
 
-I designed the system and used **Claude Code** as my pair programmer. My role was the architect and orchestrator:
-- I set the requirements from my real use;
-- I made the design decisions, such as "code calculates, model talks", the three database roles, preview-before-save and void instead of delete;
-- I ran an architecture review with several AI reviewer agents and accepted or rejected their findings;
-- I reviewed the work through tests.
-
-It was built in small, tested steps. Each commit is one working layer: schema → server skeleton → safe recording → fixes and categories → SQL questions and overview → forecast → deploy.
-
-Some things the tests caught along the way:
-- a balance self-check that could never fail, because it compared a number with itself;
-- tests that broke only around midnight, because they used the real clock. Now they use a fixed test clock.
-
-## What's next
-
-- CI on GitHub Actions with a throwaway Postgres
-- Importing older history from CSV exports
+I designed the system and used **Claude Code** as my pair programmer. I set the requirements from my own daily use, made the design decisions, and checked the work with tests, reviews and real use.
 
 ---
 
