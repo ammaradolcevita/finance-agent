@@ -276,7 +276,7 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
         if dup:
             notes.warn(f"Possible duplicate of transaction #{dup[0]} (same amount, category and day).")
 
-    # 8. Products and the reason for the purchase.
+    # 8. Products and the extra context of the purchase.
     items, items_check = _items(t, amount, typed_cur, notes)
     context = _context(t, notes)
     if old_warning:
@@ -337,11 +337,11 @@ _AMOUNT_IN_TEXT = re.compile(r"\d+[.,]\d{2}\b")
 
 
 def _context(t: TransactionIn, notes: "_Notes") -> str | None:
-    """The user's reason for this one purchase (their words), or None."""
+    """Extra context the user gave about this one purchase (their words), or None."""
     text = " ".join((t.context or "").split()) or None
     if text and _AMOUNT_IN_TEXT.search(text):
         notes.warn("The context contains a price. Products and prices belong in items; context is only the "
-                   "reason (the user's words). Check the split with the user.")
+                   "extra context (the user's words). Check the split with the user.")
     return text
 
 
@@ -366,7 +366,7 @@ def _summary(p: dict, tz: ZoneInfo) -> str:
     if p["tags"]:
         parts.append(" ".join("#" + tag for tag in p["tags"]))
     lines = [" · ".join(parts)]
-    # Products and the reason on their own lines, so the user checks exactly what will be saved.
+    # Products and the extra context on their own lines, so the user checks exactly what will be saved.
     if p.get("items"):
         lines.append(f"Products ({len(p['items'])}):")
         for i in p["items"]:

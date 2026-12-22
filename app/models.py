@@ -57,8 +57,9 @@ class TransactionIn(BaseModel):
     merchant: str | None = Field(None, max_length=200)
     context: str | None = Field(
         None, max_length=2000,
-        description="WHY the user made THIS purchase, in the user's own words, only if they said it "
-                    "(\"missed the last bus, took a taxi\"). Never invent or infer it. Products go in "
+        description="Extra context the user gave about THIS purchase, in their own words, only if they said "
+                    "it: circumstances, how it went, what happened after (\"missed the last bus, took a taxi\"; "
+                    "\"a gift for a friend\"). Never invent or infer it. Products go in "
                     "items, not here. About a whole day or week? That is an account note (save_note), not this.")
     tags: list[str] = Field(default_factory=list, max_length=10)
     units: Decimal | None = Field(None, gt=0, description="Coins (for coin accounts) or foreign money paid")
@@ -134,7 +135,7 @@ class TxPreview(BaseModel):
     items_count: int = 0
     items: list["ItemPreview"] = Field(default_factory=list, description="Show every product line to the user")
     items_check: str | None = Field(None, description="Whether the products add up to the total; show it")
-    context: str | None = Field(None, description="The reason that will be saved (the user's words); None = none")
+    context: str | None = Field(None, description="The extra context that will be saved (the user's words); None = none")
 
 
 class ItemPreview(BaseModel):
@@ -175,10 +176,10 @@ class TransactionOut(BaseModel):
     to_account: str | None = None
     category: str | None = None
     merchant: str | None = None
-    context: str | None = Field(None, description="The user's reason for THIS purchase only; None = none given "
-                                                  "(normal). Never apply it to other purchases or the whole day.")
+    context: str | None = Field(None, description="Extra context the user gave about THIS purchase only; None = "
+                                                  "none given (normal). Never apply it to other purchases or the whole day.")
     original_note: str | None = Field(None, description="Older records only: the original free text (products and "
-                                                        "reasons mixed); what was bought is in items")
+                                                        "context mixed); what was bought is in items")
     tags: list[str] = Field(default_factory=list)
     units: Decimal | None = None
     unit: str | None = None
@@ -375,7 +376,7 @@ class TxRow(BaseModel):
     category: str | None = None
     parent: str | None = None
     merchant: str | None = None
-    context: str | None = Field(None, description="The user's reason for this purchase")
+    context: str | None = Field(None, description="Extra context the user gave about this purchase")
     original_note: str | None = Field(None, description="Older records: the original free text")
     tags: list[str] = Field(default_factory=list)
     units: Decimal | None = None
@@ -583,7 +584,7 @@ class NoteChangeOut(BaseModel):
 DashboardOut.model_rebuild()
 
 
-# --- analysis: facts + the user's reasons, each labelled with what it belongs to -----------------------------
+# --- analysis: facts + the user's extra context, each labelled with what it belongs to -----------------------------
 
 class AnalysisItem(BaseModel):
     name: str
@@ -601,9 +602,9 @@ class AnalysisTx(BaseModel):
     merchant: str | None = None
     amount_eur: Decimal = Field(description="Positive; refunds are negative in the totals")
     items: list[AnalysisItem] = Field(default_factory=list, description="What was bought")
-    purchase_context: str | None = Field(None, description="scope = this transaction only: the user's reason")
+    purchase_context: str | None = Field(None, description="scope = this transaction only: the user's extra context")
     original_note: str | None = Field(None, description="scope = this transaction only: older free text "
-                                                        "(products and reasons mixed)")
+                                                        "(products and context mixed)")
 
 
 class AnalysisCategory(BaseModel):
@@ -648,6 +649,6 @@ class AnalysisOut(BaseModel):
                                                        "first; each carries only its own text")
     truncated: bool = Field(False, description="True if more transactions exist than were returned")
     account_notes: list[AnalysisNote] = Field(description="Notes about accounts, separate from purchases")
-    coverage: AnalysisCoverage = Field(description="How many purchases have a reason: most have none, that is "
+    coverage: AnalysisCoverage = Field(description="How many purchases have extra context: most have none, that is "
                                                    "normal; never generalise from a few")
     server_warnings: list[str] = Field(default_factory=list)

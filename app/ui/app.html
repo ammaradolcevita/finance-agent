@@ -1940,13 +1940,13 @@ function renderForm(s) {
     <div class="field"><label for="f-merchant">Place</label><input id="f-merchant" placeholder="${t === "income" ? "who paid" : "shop or person"}" value="${esc(v.merchant)}"></div>
   </div>` : ""}
   <div class="card fields" style="margin-top:12px">
-    <button class="toggle-more" id="f-more"><span>${s.more ? "Fewer details" : t === "transfer" || fixed ? "Why, date" : "Why, date, account, tags"}</span><span>${s.more ? "▴" : "▾"}</span></button>
+    <button class="toggle-more" id="f-more"><span>${s.more ? "Fewer details" : t === "transfer" || fixed ? "Context, date" : "Context, date, account, tags"}</span><span>${s.more ? "▴" : "▾"}</span></button>
     ${s.more ? `
       ${t !== "transfer" && !fixed ? `<div class="field"><label for="f-account">Account</label><select id="f-account">${acctOptions(v.account, true)}</select></div>` : ""}
       <div class="field"><label for="f-date">Date</label><input id="f-date" type="date" max="${todayISO()}" value="${esc(v.date)}"></div>
       <div class="field"><label for="f-time">Time</label><input id="f-time" type="time" value="${esc(v.time)}"></div>
       ${!fixed ? `<div class="field"><label for="f-tags">Tags</label><input id="f-tags" placeholder="impulse, work" value="${esc(v.tags)}"></div>` : ""}
-      <div class="field stack"><label for="f-context">Why (optional)</label><textarea id="f-context" rows="2" placeholder="Only if you want: e.g. a gift for a friend">${esc(v.context)}</textarea></div>` : ""}
+      <div class="field stack"><label for="f-context">Context (optional)</label><textarea id="f-context" rows="2" placeholder="Only if you want: e.g. a gift for a friend">${esc(v.context)}</textarea></div>` : ""}
   </div>
   <div class="btns"><button class="btn primary" id="f-save" ${s.busy ? "disabled" : ""}>${s.busy ? "Saving…" : "Save"}</button></div>
 `;
@@ -2071,7 +2071,7 @@ function renderDetail(s) {
     <div><span>${t.type === "transfer" ? "From → to" : "Account"}</span><span>${esc(t.account)}${t.to_account ? " → " + esc(t.to_account) : ""}</span></div>
     ${t.category ? `<div><span>Category</span><span>${esc(t.parent ? t.parent + " › " + t.category : t.category)}</span></div>` : ""}
     ${t.merchant ? `<div><span>Place</span><span>${esc(t.merchant)}</span></div>` : ""}
-    ${t.context ? `<div><span>Why</span><span>${esc(t.context)}</span></div>` : ""}
+    ${t.context ? `<div><span>Context</span><span>${esc(t.context)}</span></div>` : ""}
     ${t.original_note ? `<div><span>Original note</span><span>${esc(t.original_note)}</span></div>` : ""}
     ${t.tags.length ? `<div><span>Tags</span><span>${t.tags.map(x => "#" + esc(x)).join(" ")}</span></div>` : ""}
     ${!t.counts ? `<div><span>In spending totals</span><span>No${t.type === "transfer" ? " — between your accounts" : ""}</span></div>` : ""}

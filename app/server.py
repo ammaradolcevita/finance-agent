@@ -245,7 +245,7 @@ def preview_transactions(transactions: list[TransactionIn], replaces_draft_id: s
     Returns status needs_info with exact questions (ask them, then preview again), or status ready with a
     draft_id, one summary line per transaction and warnings: show all of them to the user and ask for a
     clear yes. Products go in items (one per product; price only if known, never guessed), the user's
-    reason for the purchase in context (their words, only if they gave one). Types: expense, income, refund,
+    extra context about the purchase in context (their words, only if they gave some). Types: expense, income, refund,
     transfer (account → to_account), opening, revaluation
     (give new_value_eur). Dates as YYYY-MM-DD (+ optional HH:MM) in the user's time zone; omit for now.
     If the user corrects something, preview again with replaces_draft_id."""
@@ -311,7 +311,7 @@ def update_transaction(
     units: Decimal | None = None,
 ) -> UpdateOut:
     """Fix fields of a recorded transaction ("it was 2.80, not 2.40", wrong category/account/date, add the
-    reason). context = the user's own reason for THIS purchase. Give only the fields that change; an empty
+    context). context = extra context the user gave about THIS purchase. Give only the fields that change; an empty
     string clears merchant or context; tags replaces the list. The original_note of older records can't change.
     Names must match exactly or by alias. Old and new values are kept in the history. To change the type,
     void and record again. Show the user what will change and get a yes before calling."""
@@ -439,13 +439,14 @@ def analysis_context(date_from: str | None = None, date_to: str | None = None,
     month so far; YYYY-MM-DD; at most 400 days) and all accounts (or one):
     - facts: totals and spending per category, calculated by code;
     - transactions: EVERY purchase, refund and income, each with its own products, purchase_context (the user's
-      reason for THAT purchase only) and original_note (older free text);
+      extra context about THAT purchase only) and original_note (older free text);
     - account_notes: the user's notes about an ACCOUNT, separate from purchases; scope says what each is about
       (account_about, account_general, account_day, account_period) and overlap whether it covers the whole
       period or only part of it;
-    - coverage: how many purchases have a reason. Most have none: analyse all of them; reasons only explain some.
+    - coverage: how many purchases have extra context. Most have none (normal): analyse all of them; context
+      only adds detail to some. Never call a purchase without context unplanned or 'without a reason'.
     Never apply one purchase's context to other purchases or the day; use a dated note only for purchases inside
-    its dates on its account. Name the source of every reason."""
+    its dates on its account. Name the source of any context you use."""
     with db.tx() as conn:
         return analysis_service.analysis_context(conn, settings().timezone, _now(), date_from, date_to, account)
 

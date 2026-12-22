@@ -2,10 +2,10 @@
 labelled by what it belongs to.
 
 - facts: calculated here by code (totals, per category), never by the model;
-- transactions: each purchase/income with ITS OWN products and reason (purchase_context) or older text;
+- transactions: each purchase/income with ITS OWN products and extra context (purchase_context) or older text;
 - account_notes: the user's notes about an account, in their own list, each with its scope and how far it
   overlaps the period;
-- coverage: how many purchases have a reason, so a pattern is never built from one or two of them.
+- coverage: how many purchases have extra context, so a pattern is never built from one or two of them.
 """
 
 from datetime import date, datetime
