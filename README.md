@@ -1,6 +1,10 @@
 # 💶 Finance Agent
 
-### Turns Claude into your personal finance assistant, with your finance app built right into the chat.
+### Turns your AI into your personal finance assistant, with your finance app built right into the chat.
+
+Built on **MCP**, the open standard that connects AI apps (Claude, ChatGPT and others) to real tools.
+
+👇 **Scroll down to see it in action.**
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-server%20%2B%20app-black)
@@ -10,20 +14,18 @@
 
 ## Why I built this
 
-I used to track my money in a budgeting app called Money Flow. It cost me €17 a year, and I still did all the work myself. Every evening I sat down with my receipts and typed them in, one by one: category, amount, account, note.
+I paid **€4 a month** for a budgeting app called Money Flow, and I still typed in every receipt myself.
 
-And it still couldn't answer the questions I really had, like *"which groceries got more expensive since spring?"*
+I was already talking to Claude every day. So I thought: **why not automate this with AI?**
 
-At the same time, I was talking to Claude every day. So I thought: why can't Claude just do this for me?
-
-Now it does. I send a photo of a receipt or write *"coffee 3.10"*, and it's saved in my own database. I ask a question and get an answer from my real numbers. And when I want to see everything, the app opens right there in the chat.
+So I did, and it's **free to run**. I send a receipt or write *"coffee 3.10"*, and it's saved. I ask about my money, and I get a real answer. The whole app opens right in the chat.
 
 ## What's inside
 
 - 🖼️ **An MCP App:** a full finance app that opens inside the conversation
 - 🛠️ **33 tools** on a remote MCP server: record, fix, search, analyse, forecast, plan
 - 🐘 **Your own PostgreSQL database** in the cloud
-- 🧠 **Claude knows the system:** your accounts and categories, how the data is stored, what it may do and what needs your "yes"
+- 🧠 **Your AI knows the system:** your accounts and categories, how the data is stored, what it may do and what needs your "yes"
 - 🔒 **Safe by design:** the code does the maths, you approve every record, and nothing can be deleted
 
 <p align="center">
