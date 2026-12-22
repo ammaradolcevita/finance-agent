@@ -19,9 +19,16 @@ SELECT = ("SELECT n.id, a.name, n.title, n.date_from, n.date_to, n.body, n.pinne
           "FROM account_notes n JOIN accounts a ON a.id = n.account_id ")
 
 
+def scope_of(date_from: date | None, date_to: date | None, pinned: bool) -> str:
+    """The same rule as the v_account_notes view (migration 008)."""
+    if date_from is None:
+        return "account_about" if pinned else "account_general"
+    return "account_day" if date_from == date_to else "account_period"
+
+
 def _note(r: tuple) -> NoteOut:
     return NoteOut(id=r[0], account=r[1], title=r[2], date_from=r[3], date_to=r[4], body=r[5], pinned=r[6],
-                   created_at=r[7], updated_at=r[8])
+                   created_at=r[7], updated_at=r[8], scope=scope_of(r[3], r[4], r[6]))
 
 
 def _date(text: str | None, what: str) -> date | None:

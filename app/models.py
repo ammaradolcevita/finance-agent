@@ -567,6 +567,8 @@ class NoteOut(BaseModel):
     pinned: bool = False
     created_at: datetime
     updated_at: datetime | None = None
+    scope: str = Field("account_general", description="What the note is about: account_about (what the account is "
+                                                      "for), account_general (no dates), account_day, account_period")
 
 
 class NotesOut(BaseModel):

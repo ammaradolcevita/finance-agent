@@ -44,7 +44,9 @@ def test_page_loads_nothing_from_the_internet():
 def test_page_escapes_what_it_shows():
     # Every piece of user text (notes, merchants, names) goes through esc() before it becomes HTML.
     assert "const esc = " in server.APP_HTML
-    assert "${t.note}" not in server.APP_HTML and "${t.merchant}" not in server.APP_HTML
+    for field in ("t.context", "t.original_note", "t.items_text", "t.merchant", "i.name_raw"):
+        assert "${" + field + "}" not in server.APP_HTML, field
+    assert "note:" not in server.APP_HTML.split("function openForm")[1].split("function renderForm")[0]  # old field gone
 
 
 def test_page_saves_only_through_preview_and_a_save_tap():

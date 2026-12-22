@@ -184,7 +184,7 @@ def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
     plans_service.save_plan(conn, today, title="Phone insurance", amount_eur=D("32"), due_date=due(9), repeat="yearly",
                             account="Daily Card", category="Home")
     plans_service.save_plan(conn, today, title="Coffee machine", amount_eur=D("89"), due_date=due(52),
-                            account="Daily Card", category="Home", context="the one from the shop on the corner")
+                            account="Daily Card", category="Home", note="the one from the shop on the corner")
     g = goals_service.save_goal(conn, tz, now, account="Daily Card", type="avoid", title="No chips", emoji="🥔").goal
     for back in (1, 2, 3, 5, 6, 8):
         if (today - timedelta(days=back)).month == today.month:

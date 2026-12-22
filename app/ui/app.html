@@ -813,8 +813,9 @@ function rowView(t) {
   if (t.type === "opening") title = `Starting balance · ${t.account}`;
   if (t.type === "revaluation") title = `Value update · ${t.account}`;
   if (t.merchant && t.merchant.toLowerCase() !== String(t.category || "").toLowerCase()) sub.push(t.merchant);
-  if (t.note) sub.push(t.note);
-  if (t.items_count) sub.push(`${t.items_count} items`);
+  if (t.items_text) sub.push(t.items_text);                 // what was bought
+  if (t.context) sub.push(t.context);                       // why (the user's words)
+  if (!t.items_text && !t.context && t.original_note) sub.push(t.original_note);   // older records: original text
   if (!t.counts && (t.type === "expense" || t.type === "income")) sub.push("not counted");
   const kind = t.type === "transfer" || t.type === "opening" || t.type === "revaluation" ? t.type : null;
   if (trade) {   // coins on top; below them, in green, the money paid or received
@@ -1630,7 +1631,7 @@ function bindPlanPay(s) {
     s.busy = true; s.error = null; render();
     try {
       if (!s.draft) {
-        const pv = await callTool("preview_transactions", { transactions: [{ type: "expense", amount_eur: String(s.plan.amount_eur), account: s.plan.account, category: s.category, merchant: s.plan.title, note: "planned payment" }] });
+        const pv = await callTool("preview_transactions", { transactions: [{ type: "expense", amount_eur: String(s.plan.amount_eur), account: s.plan.account, category: s.category, merchant: s.plan.title }] });
         if (pv.status === "needs_info") { s.busy = false; s.error = pv.questions.join(" "); return render(); }
         s.draft = pv.draft_id;
         if (pv.warnings.length) { s.busy = false; s.warnings = pv.warnings; return render(); }
@@ -1867,11 +1868,11 @@ function openForm(tx, category) {
   const v = tx ? {
     type: tx.type, amount: String(tx.amount_eur).replace(".", ","), category: tx.category || "", account: tx.account,
     to_account: tx.to_account || "", date: tx.day, time: timeOf(tx.occurred_at), merchant: tx.merchant || "",
-    note: tx.note || "", tags: (tx.tags || []).join(", "), units: tx.units || "",
+    context: tx.context || "", tags: (tx.tags || []).join(", "), units: tx.units || "",
   } : { type: "expense", amount: "", category: category || "", account: defaultAccount("expense"), to_account: "",
-        date: todayISO(), time: "", merchant: "", note: "", tags: "", units: "" };
+        date: todayISO(), time: "", merchant: "", context: "", tags: "", units: "" };
   if (!tx) v.to_account = (S.data.accounts.find(a => a.name !== v.account) || {}).name || "";
-  S.screen = { kind: "form", v, original: tx || null, more: !!tx && !!(tx.note || tx.tags.length), back: S.screen && S.screen.kind === "detail" ? S.screen : null };
+  S.screen = { kind: "form", v, original: tx || null, more: !!tx && !!(tx.context || tx.tags.length), back: S.screen && S.screen.kind === "detail" ? S.screen : null };
   render();
 }
 const sideOf = (type) => type === "income" ? "income" : "expense";
@@ -1939,13 +1940,13 @@ function renderForm(s) {
     <div class="field"><label for="f-merchant">Place</label><input id="f-merchant" placeholder="${t === "income" ? "who paid" : "shop or person"}" value="${esc(v.merchant)}"></div>
   </div>` : ""}
   <div class="card fields" style="margin-top:12px">
-    <button class="toggle-more" id="f-more"><span>${s.more ? "Fewer details" : t === "transfer" || fixed ? "Note, date" : "Note, date, account, tags"}</span><span>${s.more ? "▴" : "▾"}</span></button>
+    <button class="toggle-more" id="f-more"><span>${s.more ? "Fewer details" : t === "transfer" || fixed ? "Why, date" : "Why, date, account, tags"}</span><span>${s.more ? "▴" : "▾"}</span></button>
     ${s.more ? `
       ${t !== "transfer" && !fixed ? `<div class="field"><label for="f-account">Account</label><select id="f-account">${acctOptions(v.account, true)}</select></div>` : ""}
       <div class="field"><label for="f-date">Date</label><input id="f-date" type="date" max="${todayISO()}" value="${esc(v.date)}"></div>
       <div class="field"><label for="f-time">Time</label><input id="f-time" type="time" value="${esc(v.time)}"></div>
       ${!fixed ? `<div class="field"><label for="f-tags">Tags</label><input id="f-tags" placeholder="impulse, work" value="${esc(v.tags)}"></div>` : ""}
-      <div class="field stack"><label for="f-note">Note</label><textarea id="f-note" rows="2" placeholder="Anything you want to remember">${esc(v.note)}</textarea></div>` : ""}
+      <div class="field stack"><label for="f-context">Why (optional)</label><textarea id="f-context" rows="2" placeholder="Only if you want: e.g. a gift for a friend">${esc(v.context)}</textarea></div>` : ""}
   </div>
   <div class="btns"><button class="btn primary" id="f-save" ${s.busy ? "disabled" : ""}>${s.busy ? "Saving…" : "Save"}</button></div>
 `;
@@ -1953,7 +1954,7 @@ function renderForm(s) {
 function readForm(s) {
   const v = s.v;
   for (const [k, id] of [["amount", "#f-amount"], ["category", "#f-category"], ["account", "#f-account"], ["to_account", "#f-to"], ["date", "#f-date"],
-                         ["time", "#f-time"], ["merchant", "#f-merchant"], ["note", "#f-note"], ["tags", "#f-tags"], ["units", "#f-units"]]) {
+                         ["time", "#f-time"], ["merchant", "#f-merchant"], ["context", "#f-context"], ["tags", "#f-tags"], ["units", "#f-units"]]) {
     const el = q(id); if (el) v[k] = el.value;
   }
   return v;
@@ -1992,7 +1993,7 @@ async function saveNew(s) {
   if (v.category) item.category = v.category;
   if (v.type === "transfer") item.to_account = v.to_account;
   if (v.merchant.trim()) item.merchant = v.merchant.trim();
-  if (v.note.trim()) item.note = v.note.trim();
+  if (v.context.trim()) item.context = v.context.trim();
   if (cleanTags(v.tags).length) item.tags = cleanTags(v.tags);
   if (v.units) item.units = v.units.replace(",", ".");
   s.busy = true; render();
@@ -2037,7 +2038,7 @@ async function saveEdit(s) {
     if (v.units && o.units && parseFloat(v.units.replace(",", ".")) !== parseFloat(o.units)) args.units = v.units.replace(",", ".");
   }
   if (v.date !== o.day || (v.time && v.time !== timeOf(o.occurred_at))) { args.date = v.date; args.time = v.time || timeOf(o.occurred_at); }
-  if (v.note.trim() !== (o.note || "")) args.note = v.note.trim();
+  if (v.context.trim() !== (o.context || "")) args.context = v.context.trim();
   if (Object.keys(args).length === 1) { s.error = "Nothing changed"; return render(); }
   s.busy = true; render();
   try {
@@ -2070,11 +2071,12 @@ function renderDetail(s) {
     <div><span>${t.type === "transfer" ? "From → to" : "Account"}</span><span>${esc(t.account)}${t.to_account ? " → " + esc(t.to_account) : ""}</span></div>
     ${t.category ? `<div><span>Category</span><span>${esc(t.parent ? t.parent + " › " + t.category : t.category)}</span></div>` : ""}
     ${t.merchant ? `<div><span>Place</span><span>${esc(t.merchant)}</span></div>` : ""}
-    ${t.note ? `<div><span>Note</span><span>${esc(t.note)}</span></div>` : ""}
+    ${t.context ? `<div><span>Why</span><span>${esc(t.context)}</span></div>` : ""}
+    ${t.original_note ? `<div><span>Original note</span><span>${esc(t.original_note)}</span></div>` : ""}
     ${t.tags.length ? `<div><span>Tags</span><span>${t.tags.map(x => "#" + esc(x)).join(" ")}</span></div>` : ""}
     ${!t.counts ? `<div><span>In spending totals</span><span>No${t.type === "transfer" ? " — between your accounts" : ""}</span></div>` : ""}
   </div>
-  ${t.items_count ? `<div class="label">Receipt</div><div class="card items" style="padding:6px 0">${items.length ? items.map(i => `<div><span>${esc(i.name_clean || i.name_raw)}${parseFloat(i.quantity) !== 1 ? ` <span class="muted">× ${esc(i.quantity)}${i.quantity_unit ? " " + esc(i.quantity_unit) : ""}</span>` : ""}</span><span class="num">${esc(money(i.price_eur))}</span></div>`).join("") : `<div class="muted">Loading ${t.items_count} items…</div>`}</div>` : ""}
+  ${t.items_count ? `<div class="label">Products</div><div class="card items" style="padding:6px 0">${items.length ? items.map(i => `<div><span>${esc(i.name_clean || i.name_raw)}${parseFloat(i.quantity) !== 1 ? ` <span class="muted">× ${esc(i.quantity)}${i.quantity_unit ? " " + esc(i.quantity_unit) : ""}</span>` : ""}</span><span class="num">${i.price_eur == null ? '<span class="muted">price not known</span>' : esc(money(i.price_eur))}</span></div>`).join("") : `<div class="muted">Loading ${t.items_count} products…</div>`}</div>` : ""}
   ${s.confirmDelete ? `<div class="msg warn">This is the starting balance of ${esc(t.account)}. Deleting it changes that account's balance by ${esc(money(t.amount_eur, t.sign))}.</div>` : ""}
   <div class="btns two">
     ${t.type !== "revaluation" ? `<button class="btn ghost" id="d-edit">Edit</button>` : ""}

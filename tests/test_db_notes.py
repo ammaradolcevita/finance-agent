@@ -45,3 +45,16 @@ def test_bad_notes_are_refused(world):
         notes.save_note(conn, account="Test Card", title="Backwards", date_from="2026-06-10", date_to="2026-06-01")
     with pytest.raises(UserError):
         notes.save_note(conn, account="Nope", title="x")
+
+
+def test_each_note_says_what_it_is_about_like_the_view(world):
+    conn, _ = world
+    from app.services.notes import save_note
+    for title, start, end, pinned in [("About", None, None, True), ("Thoughts", None, None, False),
+                                      ("One day", "2026-06-10", "2026-06-10", False),
+                                      ("Weekend", "2026-06-12", "2026-06-14", False)]:
+        save_note(conn, account="Test Card", title=title, date_from=start, date_to=end, pinned=pinned)
+    mine = {n.title: n.scope for n in notes.list_notes(conn, "Test Card").notes}
+    view = dict(conn.execute("SELECT title, scope FROM v_account_notes WHERE account = 'Test Card'").fetchall())
+    assert mine == view == {"About": "account_about", "Thoughts": "account_general", "One day": "account_day",
+                            "Weekend": "account_period"}
