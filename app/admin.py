@@ -6,6 +6,7 @@ Run from the repo folder (the practice branch uses .env, production uses .env.pr
     uv run --env-file .env python -m app.admin seed-categories ../private-data/categories.yaml
     uv run --env-file .env python -m app.admin category-kind "<name>" excluded
     uv run --env-file .env python -m app.admin check
+    uv run --env-file .env python -m app.admin backup      (needs pg_dump once: brew install libpq)
     uv run python -m app.admin new-token [--next]
 For production, put ADMIN_ENV_FILE=.env.prod in front, so new passwords are written to .env.prod.
 
@@ -15,8 +16,12 @@ Nothing here ever prints a password, a token or a connection string.
 import hashlib
 import os
 import secrets
+import shutil
+import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from urllib.parse import quote, urlsplit, urlunsplit
 
 import psycopg
@@ -71,6 +76,80 @@ def migrate() -> None:
             print(f"applied {f.name}")
         if not pending:
             print("nothing to apply, the database is up to date")
+
+
+# --- backups ----------------------------------------------------------------------
+# A full copy of the database (tables, data, roles' rights) made with the standard tool pg_dump.
+# It goes OUTSIDE the repo, to ../private-data/backups/db/, never to git.
+
+BACKUP_DIR = REPO.parent / "private-data" / "backups" / "db"
+
+
+def _pg_env(url: str) -> dict[str, str]:
+    """Turns a connection string into PG* environment variables for pg_dump, so the password never
+    appears on the command line (where other programs on the laptop could see it)."""
+    parts = psycopg.conninfo.conninfo_to_dict(url)
+    env = dict(os.environ)
+    mapping = {"host": "PGHOST", "port": "PGPORT", "user": "PGUSER", "password": "PGPASSWORD",
+               "dbname": "PGDATABASE", "sslmode": "PGSSLMODE", "channel_binding": "PGCHANNELBINDING"}
+    for key, var in mapping.items():
+        if parts.get(key):
+            env[var] = str(parts[key])
+    return env
+
+
+LIBPQ_BIN = Path("/opt/homebrew/opt/libpq/bin")  # where `brew install libpq` puts the tools (not on PATH)
+
+
+def _tool_path(tool: str) -> str:
+    """Finds pg_dump / pg_restore on PATH or in Homebrew's libpq folder, or stops with how to install them."""
+    path = shutil.which(tool) or (str(LIBPQ_BIN / tool) if (LIBPQ_BIN / tool).exists() else None)
+    if not path:
+        raise SystemExit(f"{tool} is not installed. Install the PostgreSQL tools once: brew install libpq")
+    return path
+
+
+def _major_version(version_line: str) -> int:
+    """'pg_dump (PostgreSQL) 18.1' -> 18; 'pg_dump (PostgreSQL) 18.1 (Homebrew)' -> 18."""
+    for word in version_line.split():
+        if word[:1].isdigit():
+            return int(word.split(".")[0])
+    raise ValueError(f"cannot read a version from: {version_line!r}")
+
+
+def _tool_major(tool: str) -> int:
+    out = subprocess.run([_tool_path(tool), "--version"], capture_output=True, text=True, check=True).stdout
+    return _major_version(out)
+
+
+def backup_label() -> str:
+    """'production' when run with ADMIN_ENV_FILE=.env.prod, otherwise 'practice'."""
+    return "production" if ENV_FILE.name == ".env.prod" else "practice"
+
+
+def backup(label: str | None = None) -> Path:
+    """Saves a full copy of the database to ../private-data/backups/db/<label>-<date>-<time>.dump,
+    then checks the file can be read back. Prints only the file name, its size and table count."""
+    label = label or backup_label()
+    with connect() as conn:
+        server_major = conn.info.server_version // 10000
+    if _tool_major("pg_dump") < server_major:
+        raise SystemExit(f"pg_dump is older than the database (PostgreSQL {server_major}). "
+                         "Update it: brew upgrade libpq")
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(ZoneInfo("Europe/Amsterdam")).strftime("%Y-%m-%d-%H%M")
+    target = BACKUP_DIR / f"{label}-{stamp}.dump"
+    env = _pg_env(get_url("owner"))
+    # -Fc = compressed custom format (pg_restore can bring back everything or one table);
+    # --no-owner/--no-privileges: a restore into a fresh database must not depend on our role names.
+    subprocess.run([_tool_path("pg_dump"), "-Fc", "--no-owner", "--no-privileges", "-f", str(target)],
+                   env=env, check=True)
+    listing = subprocess.run([_tool_path("pg_restore"), "--list", str(target)],
+                             capture_output=True, text=True, check=True).stdout
+    tables = sum(1 for line in listing.splitlines() if " TABLE DATA " in line)
+    size_kb = target.stat().st_size / 1024
+    print(f"backup saved: private-data/backups/db/{target.name} ({size_kb:.0f} KB, {tables} tables with data)")
+    return target
 
 
 # --- roles ----------------------------------------------------------------------
@@ -246,7 +325,7 @@ def new_token(next_token: bool = False) -> None:
 
 
 def main(argv: list[str]) -> int:
-    commands = {"migrate", "create-roles", "seed-categories", "category-kind", "check", "new-token"}
+    commands = {"migrate", "create-roles", "seed-categories", "category-kind", "check", "new-token", "backup"}
     if not argv or argv[0] not in commands:
         print(f"usage: python -m app.admin {{{'|'.join(sorted(commands))}}} [args]")
         return 2
@@ -254,6 +333,8 @@ def main(argv: list[str]) -> int:
     try:
         if command == "new-token":
             new_token(next_token="--next" in args)
+        elif command == "backup":
+            backup()
         elif command == "migrate":
             migrate()
         elif command == "create-roles":
@@ -270,6 +351,10 @@ def main(argv: list[str]) -> int:
             category_kind(args[0], args[1])
         else:
             return check()
+    except subprocess.CalledProcessError as e:
+        # pg_dump / pg_restore wrote their own message above; never repeat the command (it has no secret, but keep it short)
+        print(f"error: {Path(str(e.cmd[0])).name} failed (exit code {e.returncode})")
+        return 1
     except (psycopg.Error, ValueError) as e:
         # Show the database's message, never the connection string.
         print(f"error: {type(e).__name__}: {e}")
