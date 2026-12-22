@@ -167,7 +167,7 @@ def _coin_with_old_buys(conn, now):
                     opening_units=None, opening_date=None, opening_time=None, default_for=None, price_ref=None,
                     tz=AMS, now=now)
     record(conn, now, T(type="transfer", amount=D("200"), account="Test Card", to_account="Test Coin C",
-                        units=D("5"), unit="ETH", date="2026-03-10", note="first buy"),
+                        units=D("5"), unit="ETH", date="2026-03-10", context="first buy"),
            T(type="transfer", amount=D("100"), account="Test Card", to_account="Test Coin C",
              units=D("2.5"), unit="ETH", date="2026-06-12"))
 

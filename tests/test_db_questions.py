@@ -80,7 +80,7 @@ def test_percent_signs_in_text_work(reader_conn):
 
 def test_money_roadmap_follows_the_money_and_checks_itself(world):
     conn, now = world
-    record(conn, now, T(type="income", amount_eur=D("1000"), note="salary"))                 # into Main Bank
+    record(conn, now, T(type="income", amount_eur=D("1000"), context="salary"))                 # into Main Bank
     record(conn, now, T(type="transfer", amount_eur=D("500"), account="Test Main Bank", to_account="Test Card"))
     record(conn, now, T(amount_eur=D("450"), category="Test Rent Omega", account="Test Main Bank"))
     record(conn, now, T(amount_eur=D("12.50"), category="Test Groceries Alpha"))              # from Test Card

@@ -51,7 +51,7 @@ def test_missing_amount_asks_and_saves_nothing(world):
 
 def test_expense_uses_default_account_and_counts_only_after_save(world):
     conn, now = world
-    p = preview(conn, now, T(amount_eur=D("2.40"), category="Test Groceries Alpha", note="was hungry",
+    p = preview(conn, now, T(amount_eur=D("2.40"), category="Test Groceries Alpha", context="was hungry",
                              tags=["Impulse"]))
     assert p.status == "ready"
     assert p.transactions[0].account == "Test Card"
@@ -151,7 +151,7 @@ def test_transfer_moves_money_but_is_not_spending_or_income(world):
 
 def test_borrowed_money_is_not_income(world):
     conn, now = world
-    saved = record(conn, now, T(type="income", amount_eur=D("300"), category="Test Loans Zeta", note="from a friend"))
+    saved = record(conn, now, T(type="income", amount_eur=D("300"), category="Test Loans Zeta", context="from a friend"))
     assert balance(conn, "Test Main Bank") == D("900")       # the money is there…
     tid = saved.transaction_ids[0]
     assert conn.execute("SELECT count(*) FROM v_income WHERE id = %s", (tid,)).fetchone()[0] == 0   # …not income
@@ -199,7 +199,7 @@ def test_find_by_note_and_by_parent_category(world):
                           "RETURNING id").fetchone()[0]
     conn.execute("INSERT INTO categories (name, kind, parent_id) VALUES ('Test Ice Cream Child', 'regular', %s)",
                  (parent,))
-    record(conn, now, T(amount_eur=D("2.40"), category="Test Ice Cream Child", note="vanilla cone"))
+    record(conn, now, T(amount_eur=D("2.40"), category="Test Ice Cream Child", context="vanilla cone"))
     assert len(tx.find_transactions(conn, text="vanilla").transactions) == 1
     found = tx.find_transactions(conn, category="Test Food Parent").transactions
     assert [t.category for t in found] == ["Test Ice Cream Child"]

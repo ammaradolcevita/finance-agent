@@ -24,7 +24,7 @@ def _coin_account(conn, now):
 def test_totals_follow_the_ledger_rules(world):
     conn, now = world
     record(conn, now,
-           T(amount_eur=D("2.40"), category="Test Groceries Alpha", note="<b>hungry</b>"),
+           T(amount_eur=D("2.40"), category="Test Groceries Alpha", context="<b>hungry</b>"),
            T(type="refund", amount_eur=D("1.00"), category="Test Groceries Alpha"),
            T(type="income", amount_eur=D("1000")),
            T(amount_eur=D("50"), category="Test Loans Zeta"),                  # loans never count
@@ -36,7 +36,7 @@ def test_totals_follow_the_ledger_rules(world):
     g = d.spending_groups[0]
     assert (g.name, g.amount_eur, g.count, g.pct) == ("Test Groceries Alpha", D("1.40"), 2, 100)
     assert sum(x.spent_eur for x in d.days) == d.spending_eur
-    assert any(t.note == "<b>hungry</b>" for t in d.transactions)   # raw text; the page escapes it
+    assert any(t.context == "<b>hungry</b>" for t in d.transactions)   # raw text; the page escapes it
 
 
 def test_rows_carry_their_sign_and_look(world):
@@ -151,7 +151,7 @@ def test_voided_records_disappear(world):
 
 def test_search_and_category_narrow_only_the_list(world):
     conn, now = world
-    record(conn, now, T(amount_eur=D("3"), category="Test Groceries Alpha", merchant="Oat Corner", note="50% off"),
+    record(conn, now, T(amount_eur=D("3"), category="Test Groceries Alpha", merchant="Oat Corner", context="50% off"),
            T(amount_eur=D("7"), category="Test Rent Omega"))
     found = dashboard(conn, AMS, now, *MONTH, text="oat corner")
     assert [t.merchant for t in found.transactions] == ["Oat Corner"] and found.spending_eur == D("10")

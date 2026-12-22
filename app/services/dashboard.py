@@ -163,8 +163,10 @@ def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, lim
         "SELECT t.id, t.occurred_at, t.occurred_at::date, t.type, "
         "       CASE WHEN %(acc)s::int IS NULL THEN t.amount_eur WHEN t.to_account_id = %(acc)s THEN t.to_amount "
         "            ELSE t.amount END, t.account_id, t.to_account_id,"
-        "       a.name, ta.name, c.name, p.name, c.kind, t.merchant, t.note, t.tags, t.units, t.unit,"
-        "       (SELECT count(*) FROM items i WHERE i.transaction_id = t.id) "
+        "       a.name, ta.name, c.name, p.name, c.kind, t.merchant, t.context, t.note, t.tags, t.units, t.unit,"
+        "       (SELECT count(*) FROM items i WHERE i.transaction_id = t.id), "
+        "       (SELECT string_agg(COALESCE(i.name_clean, i.name_raw), ', ' ORDER BY i.id) FROM items i "
+        "        WHERE i.transaction_id = t.id) "
         "FROM transactions t JOIN accounts a ON a.id = t.account_id "
         "LEFT JOIN accounts ta ON ta.id = t.to_account_id LEFT JOIN categories c ON c.id = t.category_id "
         "LEFT JOIN categories p ON p.id = c.parent_id "
@@ -173,7 +175,8 @@ def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, lim
         "AND (%(acc)s::int IS NOT NULL OR t.type = 'transfer' "
         "     OR t.account_id NOT IN (SELECT id FROM accounts WHERE kind = 'work')) "
         "AND (%(cat)s::int IS NULL OR c.id = %(cat)s OR c.parent_id = %(cat)s) "
-        "AND (%(like)s::text IS NULL OR t.merchant ILIKE %(like)s OR t.note ILIKE %(like)s OR c.name ILIKE %(like)s "
+        "AND (%(like)s::text IS NULL OR t.merchant ILIKE %(like)s OR t.context ILIKE %(like)s "
+        "     OR t.note ILIKE %(like)s OR c.name ILIKE %(like)s "
         "     OR p.name ILIKE %(like)s OR EXISTS (SELECT 1 FROM items i WHERE i.transaction_id = t.id "
         "     AND (i.name_raw ILIKE %(like)s OR i.name_clean ILIKE %(like)s))) "
         "ORDER BY t.occurred_at DESC, t.id DESC LIMIT %(limit)s",
@@ -181,12 +184,13 @@ def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, lim
     out = []
     for r in rows[:limit]:
         (tid, when, day, type_, amount, from_acc, to_acc, account, to_account, category, parent, kind,
-         merchant, note, tags, units, unit, items_count) = r
+         merchant, context, note, tags, units, unit, items_count, items_text) = r
         sign, tone, counts = _look(type_, amount, kind, from_acc, to_acc, acc)
         out.append(TxRow(id=tid, occurred_at=when, day=day, type=type_, amount_eur=abs(amount), sign=sign,
                          tone=tone, counts=counts, account=account, to_account=to_account, category=category,
-                         parent=parent, merchant=merchant, note=note, tags=list(tags or []), units=units,
-                         unit=unit, items_count=items_count))
+                         parent=parent, merchant=merchant, context=context, original_note=note,
+                         tags=list(tags or []), units=units, unit=unit, items_count=items_count,
+                         items_text=items_text))
     return out, len(rows) > limit
 
 

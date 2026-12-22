@@ -9,6 +9,7 @@ Rules in plain words:
 Services never commit: the tool layer runs one database transaction per tool call.
 """
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -21,7 +22,7 @@ from psycopg import errors
 from psycopg.types.json import Jsonb
 
 from app.errors import UserError
-from app.models import (FindOut, ItemOut, PreviewOut, SaveOut, TransactionIn, TransactionOut, TxPreview,
+from app.models import (FindOut, ItemOut, ItemPreview, PreviewOut, SaveOut, TransactionIn, TransactionOut, TxPreview,
                         UpdateOut, VoidOut)
 from app.services.accounts import AccountRow, active_accounts, balance_at, opening_moment
 from app.services import fx
@@ -275,12 +276,9 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
         if dup:
             notes.warn(f"Possible duplicate of transaction #{dup[0]} (same amount, category and day).")
 
-    # 8. Receipt: do the lines add up to the total?
-    if t.items and t.type in ("expense", "refund"):
-        total = sum((i.price_eur for i in t.items), Decimal("0"))
-        if abs(total - amount) > RECEIPT_TOLERANCE:
-            notes.warn(f"The items add up to {total:.2f} €, but the total is {amount:.2f} € "
-                       f"(difference {total - amount:+.2f} €). Please check the receipt.")
+    # 8. Products and the reason for the purchase.
+    items, items_check = _items(t, amount, typed_cur, notes)
+    context = _context(t, notes)
     if old_warning:
         notes.warn(old_warning)
 
@@ -297,14 +295,54 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
         "to_account_name": to_account.name if to_account else None,
         "category_id": category.id if category else None,
         "category_name": category.name if category else None,
-        "merchant": t.merchant, "note": t.note,
+        "merchant": t.merchant, "context": context,
         "tags": sorted({tag.strip().lower() for tag in t.tags if tag.strip()}),
         "units": str(units) if units is not None else None, "unit": unit,
         "stated_balance_eur": str(stated) if stated is not None else None,
         "balance_at_preview": str(balance_then) if balance_then is not None else None,
         "source": t.source,
-        "items": [i.model_dump(mode="json") for i in t.items],
+        "items": items, "items_check": items_check,
     }
+
+
+def _items(t: TransactionIn, amount: Decimal, currency: str, notes: "_Notes") -> tuple[list[dict], str | None]:
+    """Product lines, ready to save, and a one-line check for the preview. Prices are NEVER invented:
+    a line without a price stays without one. Only when a purchase has exactly one product is its price
+    the purchase total (that is not a guess)."""
+    if not t.items:
+        return [], None
+    if t.type not in ("expense", "refund"):
+        raise UserError("items_not_allowed", "Products (items) belong to expenses and refunds only.")
+    sym = {"EUR": "€", "USD": "$"}.get(currency, currency)
+    origin = "receipt" if t.source == "receipt" else "chat"
+    lines = [dict(i.model_dump(mode="json"), origin=origin) for i in t.items]
+    if len(lines) == 1 and lines[0]["price_eur"] is None and not lines[0].get("discount_eur"):
+        lines[0]["price_eur"] = str(amount)                   # one product = the whole purchase
+    priced = [Decimal(i["price_eur"]) for i in lines if i["price_eur"] is not None]
+    if len(priced) < len(lines):
+        missing = len(lines) - len(priced)
+        notes.warn(f"{missing} of {len(lines)} products have no price. If you haven't asked yet, ask the user "
+                   "ONCE whether they know the prices or have a receipt; if not, saving without prices is fine "
+                   "(prices are never guessed or split).")
+        return lines, f"{len(priced)} of {len(lines)} prices known: the total can't be checked against the products"
+    total = sum(priced, Decimal("0"))
+    if abs(total - amount) > RECEIPT_TOLERANCE:
+        notes.warn(f"The products add up to {total:.2f} {sym}, but the total is {amount:.2f} {sym} "
+                   f"(difference {total - amount:+.2f} {sym}). Check the prices with the user.")
+        return lines, f"✗ products add up to {total:.2f} {sym}, not {amount:.2f} {sym}"
+    return lines, "✓ products add up to the total"
+
+
+_AMOUNT_IN_TEXT = re.compile(r"\d+[.,]\d{2}\b")
+
+
+def _context(t: TransactionIn, notes: "_Notes") -> str | None:
+    """The user's reason for this one purchase (their words), or None."""
+    text = " ".join((t.context or "").split()) or None
+    if text and _AMOUNT_IN_TEXT.search(text):
+        notes.warn("The context contains a price. Products and prices belong in items; context is only the "
+                   "reason (the user's words). Check the split with the user.")
+    return text
 
 
 def _summary(p: dict, tz: ZoneInfo) -> str:
@@ -325,13 +363,23 @@ def _summary(p: dict, tz: ZoneInfo) -> str:
         parts.append(f"new value {Decimal(p['stated_balance_eur']):.2f} € (was {Decimal(p['balance_at_preview']):.2f} €)")
     if p["merchant"]:
         parts.append(p["merchant"])
-    if p["note"]:
-        parts.append(f'"{p["note"]}"')
     if p["tags"]:
         parts.append(" ".join("#" + tag for tag in p["tags"]))
-    if p["items"]:
-        parts.append(f"{len(p['items'])} items")
-    return " · ".join(parts)
+    lines = [" · ".join(parts)]
+    # Products and the reason on their own lines, so the user checks exactly what will be saved.
+    if p.get("items"):
+        lines.append(f"Products ({len(p['items'])}):")
+        for i in p["items"]:
+            qty = Decimal(str(i["quantity"]))
+            amount_txt = "" if qty == 1 and not i.get("quantity_unit") else \
+                f" × {qty.normalize():f}{' ' + i['quantity_unit'] if i.get('quantity_unit') else ''}"
+            price = f"{Decimal(i['price_eur']):.2f} {sym}" if i["price_eur"] is not None else "price not known"
+            lines.append(f"  • {i.get('name_clean') or i['name_raw']}{amount_txt} — {price}")
+        lines.append(f"  {p['items_check']}")
+    if p["type"] in ("expense", "refund", "income"):
+        context = p.get("context")
+        lines.append(f'Context (your words): "{context}"' if context else "Context: none")
+    return "\n".join(lines)
 
 
 def preview_transactions(conn: psycopg.Connection, transactions: list[TransactionIn], tz: ZoneInfo,
@@ -367,14 +415,20 @@ def preview_transactions(conn: psycopg.Connection, transactions: list[Transactio
     previews = [
         TxPreview(number=n, summary=_summary(p, tz), type=p["type"], amount_eur=Decimal(p["amount_eur"]),
                   account=p["account_name"], to_account=p["to_account_name"], category=p["category_name"],
-                  occurred_at=datetime.fromisoformat(p["occurred_at"]), items_count=len(p["items"]))
+                  occurred_at=datetime.fromisoformat(p["occurred_at"]), items_count=len(p["items"]),
+                  items=[ItemPreview(name=i.get("name_clean") or i["name_raw"], quantity=Decimal(str(i["quantity"])),
+                                     quantity_unit=i.get("quantity_unit"),
+                                     price_eur=Decimal(i["price_eur"]) if i["price_eur"] is not None else None)
+                         for i in p["items"]],
+                  items_check=p.get("items_check"), context=p.get("context"))
         for n, p in enumerate(payloads, start=1)
     ]
     return PreviewOut(status="ready", draft_id=draft_id, expires_at=now + DRAFT_LIFETIME,
                       transactions=previews, warnings=warnings,
-                      next_step="Show the user every summary line and warning. Only if they clearly say yes, "
-                                "call save_draft with this draft_id. If they correct something, preview again "
-                                "with replaces_draft_id.")
+                      next_step="Show the user every summary, line by line: the products with their prices "
+                                "(or 'price not known'), the check, and the context ('none' if none), plus every "
+                                "warning. Only if they clearly say yes, call save_draft with this draft_id. If they "
+                                "correct something, preview again with replaces_draft_id.")
 
 
 # --- save ----------------------------------------------------------------------------
@@ -427,21 +481,21 @@ def save_draft(conn: psycopg.Connection, draft_id: str) -> SaveOut:
         try:
             tid = conn.execute(
                 "INSERT INTO transactions (occurred_at, type, amount_eur, amount, to_amount, account_id, to_account_id,"
-                " category_id, merchant, note, tags, units, unit, stated_balance_eur, draft_id, source) "
+                " category_id, merchant, context, tags, units, unit, stated_balance_eur, draft_id, source) "
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
                 (p["occurred_at"], p["type"], p["amount_eur"], p.get("amount", p["amount_eur"]),
                  p.get("to_amount") if "to_amount" in p else (p["amount_eur"] if p["type"] == "transfer" else None),
                  p["account_id"], p["to_account_id"],
-                 p["category_id"], p["merchant"], p["note"], p["tags"], p["units"], p["unit"],
+                 p["category_id"], p["merchant"], p.get("context"), p["tags"], p["units"], p["unit"],
                  p["stated_balance_eur"], draft_id, p["source"])).fetchone()[0]
         except errors.UniqueViolation as e:
             raise UserError("opening_exists", f"{p['account_name']} already has an opening balance.") from e
         for i in p["items"]:
             conn.execute(
                 "INSERT INTO items (transaction_id, name_raw, name_clean, item_type, quantity, quantity_unit,"
-                " price_eur, discount_eur) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                " price_eur, discount_eur, origin) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (tid, i["name_raw"], i["name_clean"], i["item_type"], i["quantity"], i["quantity_unit"],
-                 i["price_eur"], i["discount_eur"] or 0))
+                 i["price_eur"], i["discount_eur"] or 0, i.get("origin", "receipt")))
         ids.append(tid)
 
     conn.execute("UPDATE drafts SET saved_at = now(), saved_ids = %s WHERE id = %s", (ids, draft_id))
@@ -452,12 +506,12 @@ def save_draft(conn: psycopg.Connection, draft_id: str) -> SaveOut:
 
 _SELECT = (
     "SELECT t.id, t.occurred_at, t.occurred_at::date, t.type, t.amount_eur, a.name, ta.name, c.name,"
-    "       t.merchant, t.note, t.tags, t.units, t.unit, t.status, t.void_reason "
+    "       t.merchant, t.context, t.note, t.tags, t.units, t.unit, t.status, t.void_reason "
     "FROM transactions t JOIN accounts a ON a.id = t.account_id "
     "LEFT JOIN accounts ta ON ta.id = t.to_account_id LEFT JOIN categories c ON c.id = t.category_id "
 )
 _FIELDS = ["id", "occurred_at", "day", "type", "amount_eur", "account", "to_account", "category",
-           "merchant", "note", "tags", "units", "unit", "status", "void_reason"]
+           "merchant", "context", "original_note", "tags", "units", "unit", "status", "void_reason"]
 
 
 def load_transactions(conn: psycopg.Connection, ids: list[int]) -> list[TransactionOut]:
@@ -466,10 +520,11 @@ def load_transactions(conn: psycopg.Connection, ids: list[int]) -> list[Transact
     rows = conn.execute(_SELECT + "WHERE t.id = ANY(%s) ORDER BY t.occurred_at DESC, t.id DESC", (ids,)).fetchall()
     items: dict[int, list[ItemOut]] = {}
     for r in conn.execute(
-            "SELECT transaction_id, name_raw, name_clean, item_type, quantity, quantity_unit, price_eur "
-            "FROM items WHERE transaction_id = ANY(%s) ORDER BY id", (ids,)):
+            "SELECT transaction_id, name_raw, name_clean, item_type, quantity, quantity_unit, price_eur, "
+            "discount_eur, origin FROM items WHERE transaction_id = ANY(%s) ORDER BY id", (ids,)):
         items.setdefault(r[0], []).append(ItemOut(name_raw=r[1], name_clean=r[2], item_type=r[3],
-                                                  quantity=r[4], quantity_unit=r[5], price_eur=r[6]))
+                                                  quantity=r[4], quantity_unit=r[5], price_eur=r[6],
+                                                  discount_eur=r[7], origin=r[8]))
     result = []
     for r in rows:
         data: dict[str, Any] = dict(zip(_FIELDS, r))
@@ -509,9 +564,9 @@ def find_transactions(conn: psycopg.Connection, *, text: str | None = None, date
         clauses.append("t.status = 'active'")
     if text:
         like = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        clauses.append("(t.merchant ILIKE %s OR t.note ILIKE %s OR EXISTS (SELECT 1 FROM items i "
-                       "WHERE i.transaction_id = t.id AND (i.name_raw ILIKE %s OR i.name_clean ILIKE %s)))")
-        params += [like] * 4
+        clauses.append("(t.merchant ILIKE %s OR t.context ILIKE %s OR t.note ILIKE %s OR EXISTS (SELECT 1 FROM "
+                       "items i WHERE i.transaction_id = t.id AND (i.name_raw ILIKE %s OR i.name_clean ILIKE %s)))")
+        params += [like] * 5
     if date_from:
         clauses.append("t.occurred_at::date >= %s")
         params.append(_parse_day(date_from, "date_from"))
@@ -612,20 +667,21 @@ def _exact_active(conn: psycopg.Connection, table: str, text: str) -> tuple[int,
 def update_transaction(conn: psycopg.Connection, transaction_id: int, tz: ZoneInfo, now: datetime, *,
                        amount_eur: Decimal | None = None, category: str | None = None, account: str | None = None,
                        to_account: str | None = None, date: str | None = None, time: str | None = None,
-                       merchant: str | None = None, note: str | None = None, tags: list[str] | None = None,
+                       merchant: str | None = None, context: str | None = None, tags: list[str] | None = None,
                        units: Decimal | None = None) -> UpdateOut:
     """Fix fields of an existing transaction. The old and new values go to the change log.
     Text fields: an empty string clears them. To change the type: void it and record it again."""
     row = conn.execute(
         "SELECT t.status, t.type, t.amount_eur, t.account_id, t.to_account_id, t.category_id, t.occurred_at,"
-        "       t.merchant, t.note, t.tags, t.units, t.unit, a.unit, "
+        "       t.merchant, t.context, t.tags, t.units, t.unit, a.unit, "
         "       (SELECT count(*) FROM items i WHERE i.transaction_id = t.id),"
-        "       (SELECT COALESCE(sum(i.price_eur), 0) FROM items i WHERE i.transaction_id = t.id), t.amount, t.to_amount "
+        "       (SELECT sum(i.price_eur) FROM items i WHERE i.transaction_id = t.id "
+        "        HAVING count(*) = count(i.price_eur)), t.amount, t.to_amount "
         "FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE t.id = %s FOR UPDATE OF t",
         (transaction_id,)).fetchone()
     if not row:
         raise UserError("not_found", f"There is no transaction #{transaction_id}.")
-    (status, type_, old_amount, old_acc, old_to, old_cat, old_when, old_merchant, old_note, old_tags,
+    (status, type_, old_amount, old_acc, old_to, old_cat, old_when, old_merchant, old_context, old_tags,
      old_units, old_unit, acc_unit, item_count, items_total, old_native, old_to_amount) = row
     if status == "void":
         raise UserError("is_void", "This transaction is voided. Restore it first (void_transaction with undo=true).")
@@ -640,7 +696,7 @@ def update_transaction(conn: psycopg.Connection, transaction_id: int, tz: ZoneIn
     if amount_eur is not None and amount_eur != old_native:       # amount_eur = in the account's currency
         if type_ != "opening" and amount_eur <= 0:
             raise UserError("invalid_amount", "Amounts are positive; the type gives the direction.")
-        if item_count and abs(Decimal(items_total) - amount_eur) > RECEIPT_TOLERANCE:
+        if item_count and items_total is not None and abs(Decimal(items_total) - amount_eur) > RECEIPT_TOLERANCE:
             warnings.append(f"This receipt's items add up to {Decimal(items_total):.2f} €, which no longer matches "
                             f"the new total {amount_eur:.2f} €.")
 
@@ -715,9 +771,10 @@ def update_transaction(conn: psycopg.Connection, transaction_id: int, tz: ZoneIn
     if changes and min(old_when, new_when) < month_start:
         warnings.append("This changes an earlier month; totals of a month you may already have reviewed change too.")
 
-    for field_name, new_value, old_value in (("merchant", merchant, old_merchant), ("note", note, old_note)):
+    # The original note of older records is an archive: it is never changed here (decision D42).
+    for field_name, new_value, old_value in (("merchant", merchant, old_merchant), ("context", context, old_context)):
         if new_value is not None:
-            cleaned = new_value.strip() or None
+            cleaned = " ".join(new_value.split()) or None
             if cleaned != old_value:
                 changes[field_name] = (old_value, cleaned)
     if tags is not None:

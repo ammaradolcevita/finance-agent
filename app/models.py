@@ -7,7 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 TxType = Literal["expense", "income", "refund", "transfer", "opening", "revaluation"]
 QuantityUnit = Literal["pcs", "kg", "g", "l", "ml"]
@@ -20,16 +20,20 @@ def Money(description: str = "", **kw) -> Decimal:  # noqa: N802 — reads like 
 # --- inputs -------------------------------------------------------------------------
 
 class ItemIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")      # an unknown field is an error, never silently dropped
     name_raw: str = Field(min_length=1, max_length=200, description="As printed on the receipt")
     name_clean: str | None = Field(None, max_length=200, description="Readable name; reuse the user's earlier names")
     item_type: str | None = Field(None, max_length=100, description="Short product type, e.g. 'ice cream', 'milk'")
     quantity: Decimal = Field(Decimal(1), gt=0)
     quantity_unit: QuantityUnit | None = Field(None, description="pcs, kg, g, l or ml")
-    price_eur: Decimal = Money("Line total after discount; discount and deposit-return lines are negative")
+    price_eur: Decimal | None = Money("Line total after discount, ONLY if known (receipt or the user said it); "
+                                      "never estimate or split a total. Leave it out when unknown. Discount and "
+                                      "deposit-return lines are negative", default=None)
     discount_eur: Decimal | None = Money("Information only; already included in price_eur", default=None)
 
 
 class TransactionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")      # e.g. the old `note` field: refused, so nothing is lost
     type: TxType = "expense"
     amount_eur: Decimal | None = Money(
         "Euros, positive. Not needed for revaluation (give new_value_eur). Opening may be any amount.",
@@ -51,7 +55,11 @@ class TransactionIn(BaseModel):
     category: str | None = Field(None, max_length=100,
                                  description="Required for expense and refund; optional for income and transfer")
     merchant: str | None = Field(None, max_length=200)
-    note: str | None = Field(None, max_length=1000)
+    context: str | None = Field(
+        None, max_length=2000,
+        description="WHY the user made THIS purchase, in the user's own words, only if they said it "
+                    "(\"missed the last bus, took a taxi\"). Never invent or infer it. Products go in "
+                    "items, not here. About a whole day or week? That is an account note (save_note), not this.")
     tags: list[str] = Field(default_factory=list, max_length=10)
     units: Decimal | None = Field(None, gt=0, description="Coins (for coin accounts) or foreign money paid")
     unit: str | None = Field(None, pattern=r"^[A-Za-z0-9]{2,10}$", description="e.g. BTC, USD")
@@ -124,6 +132,16 @@ class TxPreview(BaseModel):
     category: str | None = None
     occurred_at: datetime
     items_count: int = 0
+    items: list["ItemPreview"] = Field(default_factory=list, description="Show every product line to the user")
+    items_check: str | None = Field(None, description="Whether the products add up to the total; show it")
+    context: str | None = Field(None, description="The reason that will be saved (the user's words); None = none")
+
+
+class ItemPreview(BaseModel):
+    name: str
+    quantity: Decimal
+    quantity_unit: str | None = None
+    price_eur: Decimal | None = Field(None, description="None = price not known (it is not 0)")
 
 
 class PreviewOut(BaseModel):
@@ -142,7 +160,9 @@ class ItemOut(BaseModel):
     item_type: str | None = None
     quantity: Decimal
     quantity_unit: str | None = None
-    price_eur: Decimal
+    price_eur: Decimal | None = Field(None, description="None = price not known (it is not 0)")
+    discount_eur: Decimal = Decimal("0")
+    origin: str = Field("receipt", description="receipt, chat, or note_split (taken out of the original note)")
 
 
 class TransactionOut(BaseModel):
@@ -155,7 +175,10 @@ class TransactionOut(BaseModel):
     to_account: str | None = None
     category: str | None = None
     merchant: str | None = None
-    note: str | None = None
+    context: str | None = Field(None, description="The user's reason for THIS purchase only; None = none given "
+                                                  "(normal). Never apply it to other purchases or the whole day.")
+    original_note: str | None = Field(None, description="Older records only: the original free text (products and "
+                                                        "reasons mixed); what was bought is in items")
     tags: list[str] = Field(default_factory=list)
     units: Decimal | None = None
     unit: str | None = None
@@ -352,11 +375,13 @@ class TxRow(BaseModel):
     category: str | None = None
     parent: str | None = None
     merchant: str | None = None
-    note: str | None = None
+    context: str | None = Field(None, description="The user's reason for this purchase")
+    original_note: str | None = Field(None, description="Older records: the original free text")
     tags: list[str] = Field(default_factory=list)
     units: Decimal | None = None
     unit: str | None = None
     items_count: int = 0
+    items_text: str | None = Field(None, description="The products in one short line, for the list")
 
 
 class AccountGroup(BaseModel):

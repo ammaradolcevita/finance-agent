@@ -131,7 +131,7 @@ def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
         if day.day == 1:
             items += [T(type="expense", amount_eur=D("950"), account="Main Bank", category="Rent", date=d, merchant="Landlord"),
                       T(type="transfer", amount_eur=D("600"), account="Main Bank", to_account="Daily Card", date=d,
-                        note="allowance")]
+                        context="allowance")]
         if day.day == 15:
             items.append(T(type="transfer", amount_eur=D("500"), account="Main Bank", to_account="Daily Card", date=d))
         if day.day == 25:
@@ -140,18 +140,18 @@ def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
             items += [T(amount_eur=D("12.99"), category="Subscriptions", date=d, merchant="Music service"),
                       T(amount_eur=D("9.99"), category="Subscriptions", date=d, merchant="Cloud storage")]
         if day.day == 6:                                          # a busy Saturday-style day (for "Show all")
-            items += [T(amount_eur=D("4.20"), category="Bakery", merchant="Bread & Co", date=d, note="breakfast"),
+            items += [T(amount_eur=D("4.20"), category="Bakery", merchant="Bread & Co", date=d, context="breakfast"),
                       T(amount_eur=D("23.80"), category="Market", merchant="Saturday market", date=d),
                       T(amount_eur=D("6.50"), category="Cafes & eating out", merchant="Blue Cup Cafe", date=d),
                       T(amount_eur=D("31.45"), category="Albert Heijn", merchant="Albert Heijn", date=d),
                       T(amount_eur=D("18.00"), category="Cafes & eating out", merchant="Noodle Bar", date=d),
                       T(amount_eur=D("3.10"), category="Transport", merchant="City transit", date=d)]
         if day.day == 20 and day.month % 2 == 0:
-            items.append(T(type="income", amount_eur=D("180"), category="Side income", date=d, note="design job"))
+            items.append(T(type="income", amount_eur=D("180"), category="Side income", date=d, context="design job"))
         if day < now.date() and day.weekday() < 5 and rnd.random() < .45:           # client work: payments in, some costs out
             pnl = D(rnd.choice([-1, 1, 1]) * rnd.randint(500, 9000)) / 100
             items.append(T(type="income" if pnl > 0 else "expense", amount=abs(pnl), account="Work", date=d,
-                           category="Client work", note="project"))
+                           category="Client work", context="project"))
         for _ in range(rnd.choice([0, 1, 1, 2, 2, 3])):
             cat, merchant, lo, hi, note = rnd.choice([
                 ("Albert Heijn", "Albert Heijn", 6, 48, None), ("Jumbo", "Jumbo", 4, 35, None),
@@ -162,11 +162,11 @@ def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
                 ("Transport", "City transit", 2, 18, None), ("Home", "HomeStore", 4, 35, "kitchen things"),
                 ("Clothes", "Style Shop", 19, 70, None)])
             amount = D(rnd.randint(lo * 100, hi * 100)) / 100
-            items.append(T(amount_eur=amount, category=cat, merchant=merchant, date=d, note=note,
+            items.append(T(amount_eur=amount, category=cat, merchant=merchant, date=d, context=note,
                            tags=["impulse"] if rnd.random() < .08 else []))
         day += timedelta(days=1)
     items.append(T(amount_eur=D("13.07"), category="Supermarket", merchant="FreshMart", date=(now.date() - timedelta(days=1)).isoformat(),
-                   source="receipt", note="weekly shop",
+                   source="receipt", context="weekly shop",
                    items=[ItemIn(name_raw="SALMON FILLET", name_clean="Salmon", quantity=D("1"), price_eur=D("5.99")),
                           ItemIn(name_raw="MILK 1L", name_clean="Milk", quantity=D("2"), quantity_unit="pcs", price_eur=D("2.38")),
                           ItemIn(name_raw="APPLES", name_clean="Apples", quantity=D("0.85"), quantity_unit="kg", price_eur=D("2.20")),
@@ -184,7 +184,7 @@ def seed_demo(conn: psycopg.Connection, now: datetime) -> None:
     plans_service.save_plan(conn, today, title="Phone insurance", amount_eur=D("32"), due_date=due(9), repeat="yearly",
                             account="Daily Card", category="Home")
     plans_service.save_plan(conn, today, title="Coffee machine", amount_eur=D("89"), due_date=due(52),
-                            account="Daily Card", category="Home", note="the one from the shop on the corner")
+                            account="Daily Card", category="Home", context="the one from the shop on the corner")
     g = goals_service.save_goal(conn, tz, now, account="Daily Card", type="avoid", title="No chips", emoji="🥔").goal
     for back in (1, 2, 3, 5, 6, 8):
         if (today - timedelta(days=back)).month == today.month:

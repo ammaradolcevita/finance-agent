@@ -243,7 +243,9 @@ def preview_transactions(transactions: list[TransactionIn], replaces_draft_id: s
     """Check one or more money events and prepare them for saving. Saves NOTHING except a draft.
     Returns status needs_info with exact questions (ask them, then preview again), or status ready with a
     draft_id, one summary line per transaction and warnings: show all of them to the user and ask for a
-    clear yes. Types: expense, income, refund, transfer (account → to_account), opening, revaluation
+    clear yes. Products go in items (one per product; price only if known, never guessed), the user's
+    reason for the purchase in context (their words, only if they gave one). Types: expense, income, refund,
+    transfer (account → to_account), opening, revaluation
     (give new_value_eur). Dates as YYYY-MM-DD (+ optional HH:MM) in the user's time zone; omit for now.
     If the user corrects something, preview again with replaces_draft_id."""
     with db.tx() as conn:
@@ -273,7 +275,7 @@ def find_transactions(
     limit: int = 20,
 ) -> FindOut:
     """Look up recorded transactions (newest first) to answer "what did I buy yesterday?" or to find the id
-    of one to fix or void. text searches merchant, note and receipt items. A parent category also finds its
+    of one to fix or void. text searches merchant, context, original note and products. A parent category also finds its
     children. Dates as YYYY-MM-DD. Names must match exactly or by alias."""
     with db.tx() as conn:
         return tx_service.find_transactions(conn, text=text, date_from=date_from, date_to=date_to,
@@ -303,18 +305,19 @@ def update_transaction(
     date: str | None = None,
     time: str | None = None,
     merchant: str | None = None,
-    note: str | None = None,
+    context: str | None = None,
     tags: list[str] | None = None,
     units: Decimal | None = None,
 ) -> UpdateOut:
-    """Fix fields of a recorded transaction ("it was 2.80, not 2.40", wrong category/account/date, add a note).
-    Give only the fields that change; an empty string clears merchant or note; tags replaces the list.
+    """Fix fields of a recorded transaction ("it was 2.80, not 2.40", wrong category/account/date, add the
+    reason). context = the user's own reason for THIS purchase. Give only the fields that change; an empty
+    string clears merchant or context; tags replaces the list. The original_note of older records can't change.
     Names must match exactly or by alias. Old and new values are kept in the history. To change the type,
     void and record again. Show the user what will change and get a yes before calling."""
     with db.tx() as conn:
         return tx_service.update_transaction(
             conn, transaction_id, settings().timezone, _now(), amount_eur=amount_eur, category=category,
-            account=account, to_account=to_account, date=date, time=time, merchant=merchant, note=note,
+            account=account, to_account=to_account, date=date, time=time, merchant=merchant, context=context,
             tags=tags, units=units)
 
 

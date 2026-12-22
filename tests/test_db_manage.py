@@ -78,10 +78,10 @@ def test_changing_a_receipt_total_warns_about_the_items(world):
 
 def test_clearing_a_note_and_replacing_tags(world):
     conn, now = world
-    tid = record(conn, now, T(amount_eur=D("1"), category="Test Groceries Alpha", note="hungry",
+    tid = record(conn, now, T(amount_eur=D("1"), category="Test Groceries Alpha", context="hungry",
                               tags=["impulse"])).transaction_ids[0]
-    out = tx.update_transaction(conn, tid, AMS, now, note="", tags=["Healthy", "healthy "])
-    assert out.transaction.note is None and out.transaction.tags == ["healthy"]
+    out = tx.update_transaction(conn, tid, AMS, now, context="", tags=["Healthy", "healthy "])
+    assert out.transaction.context is None and out.transaction.tags == ["healthy"]
 
 
 # --- categories ------------------------------------------------------------------------
