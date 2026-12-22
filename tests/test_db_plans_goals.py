@@ -261,3 +261,26 @@ def test_any_new_coin_gets_the_same_screen(world, monkeypatch):
     assert (inv.units, inv.value_eur, inv.gain_eur, inv.chart_from) == (D("20"), D("100.00"), D("10.00"), date(2026, 5, 2))
     assert [(t.units, t.amount_eur) for t in inv.trades] == [(D("20"), D("90.00"))]
     assert {a.name: a.kind for a in acc.list_accounts(conn)}["Test Coin D"] == "investment"
+
+
+def test_plan_and_goal_changes_leave_a_trace_in_the_change_log(world):
+    conn, now = world
+
+    def actions(entity, entity_id):
+        return [r[0] for r in conn.execute("SELECT action FROM change_log WHERE entity = %s AND entity_id = %s "
+                                           "ORDER BY id", (entity, entity_id)).fetchall()]
+
+    p = plans.save_plan(conn, TODAY, title="Test Phone", amount_eur=D("20"), due_date="2026-06-28", repeat="monthly").plan
+    plans.save_plan(conn, TODAY, plan_id=p.id, amount_eur=D("25"))
+    plans.mark_paid(conn, TODAY, p.id)
+    plans.save_plan(conn, TODAY, plan_id=p.id, remove=True)
+    assert actions("plan", p.id) == ["create", "update", "paid", "remove"]
+    old, new = conn.execute("SELECT old_values, new_values FROM change_log WHERE entity = 'plan' AND entity_id = %s "
+                            "AND action = 'update'", (p.id,)).fetchone()
+    assert old == {"amount_eur": "20.00"} and new == {"amount_eur": "25"}      # only what changed
+
+    g = goals.save_goal(conn, AMS, now, account="Test Card", type="avoid", title="No sweets").goal
+    goals.save_goal(conn, AMS, now, goal_id=g.id, title="No sweets at all")
+    goals.mark_day(conn, AMS, now, g.id, None, True)
+    goals.save_goal(conn, AMS, now, goal_id=g.id, remove=True)
+    assert actions("goal", g.id) == ["create", "update", "tick", "remove"]

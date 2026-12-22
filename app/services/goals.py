@@ -20,6 +20,7 @@ import psycopg
 from app.errors import UserError
 from app.models import DayTotal, GoalChangeOut, GoalMonth, GoalOut, GoalsOut, WorkMonth, WorkOut
 from app.services.accounts import balance_at
+from app.services.audit import log_change
 
 TYPES = ("avoid", "limit", "no_spend", "profit")
 ZERO = Decimal("0")
@@ -145,6 +146,9 @@ def list_goals(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, account: s
     return GoalsOut(account=name, month=m, today=today, currency=cur, goals=[_goal(conn, r, tz, today) for r in rows], history=history)
 
 
+GOAL_FIELDS = ("title", "emoji", "category_id", "target_eur", "target_pct", "target_days")
+
+
 def save_goal(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, *, goal_id: int | None = None,
               account: str | None = None, month: str | None = None, type: str | None = None,
               title: str | None = None, emoji: str | None = None, category: str | None = None,
@@ -158,6 +162,7 @@ def save_goal(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, *, goal_id:
             raise UserError("not_found", f"There is no goal #{goal_id}.")
         if remove:
             conn.execute("UPDATE goals SET status = 'removed' WHERE id = %s", (goal_id,))
+            log_change(conn, "goal", goal_id, "remove", {"title": old[3]})
             return GoalChangeOut(message=f'Removed the goal "{old[3]}".')
         aid, m, type_ = old[0], old[1], old[2]
         title = " ".join(title.split()) if title is not None else old[3]
@@ -214,12 +219,17 @@ def save_goal(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, *, goal_id:
     if goal_id is not None:
         conn.execute("UPDATE goals SET title = %s, emoji = %s, category_id = %s, target_eur = %s, target_pct = %s, "
                      "target_days = %s WHERE id = %s", (title, emoji, cat_id, t_eur, t_pct, t_days, goal_id))
+        before = dict(zip(GOAL_FIELDS, (old[3], old[4], old[5], old[6], old[7], old[8])))
+        after = dict(zip(GOAL_FIELDS, (title, emoji, cat_id, t_eur, t_pct, t_days)))
+        log_change(conn, "goal", goal_id, "update", {k: v for k, v in before.items() if after[k] != v},
+                   {k: v for k, v in after.items() if before[k] != v})
         msg = f'Changed the goal "{title}".'
     else:
         goal_id = conn.execute(
             "INSERT INTO goals (account_id, month, type, title, emoji, category_id, target_eur, target_pct, target_days) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
             (aid, m, type_, title, emoji, cat_id, t_eur, t_pct, t_days)).fetchone()[0]
+        log_change(conn, "goal", goal_id, "create", {}, {"title": title, "month": m, "type": type_})
         msg = f'New goal for {m:%B}: "{title}".'
     row = conn.execute(GOAL_SELECT + "WHERE g.id = %s", (goal_id,)).fetchone()
     return GoalChangeOut(goal=_goal(conn, row, tz, today), message=msg)
@@ -243,6 +253,7 @@ def mark_day(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, goal_id: int
         raise UserError("invalid_date", "Pick a day of the goal's month, up to today.")
     conn.execute("INSERT INTO goal_days (goal_id, day, held) VALUES (%s, %s, %s) "
                  "ON CONFLICT (goal_id, day) DO UPDATE SET held = EXCLUDED.held", (goal_id, d, held))
+    log_change(conn, "goal", goal_id, "tick" if done else "untick", {}, {"day": d})
     g = _goal(conn, conn.execute(GOAL_SELECT + "WHERE g.id = %s", (goal_id,)).fetchone(), tz, today)
     return GoalChangeOut(goal=g, message="Ticked." if done else "Unticked.")
 
@@ -258,10 +269,12 @@ def copy_goals(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, account: s
                         (aid, m)).fetchone()[0]
     if not prev:
         raise UserError("not_found", "There are no earlier goals to repeat.")
-    conn.execute("INSERT INTO goals (account_id, month, type, title, emoji, category_id, target_eur, target_pct, "
+    copied = conn.execute("INSERT INTO goals (account_id, month, type, title, emoji, category_id, target_eur, target_pct, "
                  "target_days) SELECT account_id, %s, type, title, emoji, category_id, target_eur, target_pct, "
-                 "target_days FROM goals WHERE account_id = %s AND month = %s AND status = 'active' ORDER BY id",
-                 (m, aid, prev))
+                 "target_days FROM goals WHERE account_id = %s AND month = %s AND status = 'active' ORDER BY id "
+                 "RETURNING id, title", (m, aid, prev)).fetchall()
+    for new_id, title in copied:
+        log_change(conn, "goal", new_id, "create", {}, {"title": title, "month": m, "copied_from": prev})
     return list_goals(conn, tz, now, name)
 
 

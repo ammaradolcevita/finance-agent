@@ -15,6 +15,7 @@ import psycopg
 
 from app.errors import UserError
 from app.models import PlanChangeOut, PlanOut, PlansOut
+from app.services.audit import log_change
 
 REPEATS = ("once", "monthly", "yearly")
 ZERO = Decimal("0")
@@ -86,6 +87,9 @@ def _id_of(conn: psycopg.Connection, table: str, name: str, extra: str = "") -> 
     return row[0]
 
 
+PLAN_FIELDS = ("title", "amount_eur", "account_id", "category_id", "due_date", "repeat", "note")
+
+
 def save_plan(conn: psycopg.Connection, today: date, *, plan_id: int | None = None, title: str | None = None,
               amount_eur: Decimal | None = None, due_date: str | None = None, repeat: str | None = None,
               account: str | None = None, category: str | None = None, note: str | None = None,
@@ -99,6 +103,7 @@ def save_plan(conn: psycopg.Connection, today: date, *, plan_id: int | None = No
             raise UserError("not_found", f"There is no planned payment #{plan_id}.")
         if remove:
             conn.execute("UPDATE planned_payments SET status = 'removed' WHERE id = %s", (plan_id,))
+            log_change(conn, "plan", plan_id, "remove", {"title": old[0]})
             return PlanChangeOut(message=f'Removed "{old[0]}" from the plans.')
     elif remove:
         raise UserError("not_found", "Give plan_id to remove a plan.")
@@ -141,11 +146,16 @@ def save_plan(conn: psycopg.Connection, today: date, *, plan_id: int | None = No
         conn.execute("UPDATE planned_payments SET title = %s, amount_eur = %s, account_id = %s, category_id = %s, "
                      "due_date = %s, repeat = %s, anchor_day = %s, note = %s, status = 'active' WHERE id = %s",
                      (title, amount, account_id, category_id, due, repeat, anchor, note, plan_id))
+        before = dict(zip(PLAN_FIELDS, old[:7]))
+        after = dict(zip(PLAN_FIELDS, (title, amount, account_id, category_id, due, repeat, note)))
+        log_change(conn, "plan", plan_id, "update", {k: v for k, v in before.items() if after[k] != v},
+                   {k: v for k, v in after.items() if before[k] != v})
         pid, msg = plan_id, f'Changed "{title}".'
     else:
         pid = conn.execute("INSERT INTO planned_payments (title, amount_eur, account_id, category_id, due_date, repeat, "
                            "anchor_day, note) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
                            (title, amount, account_id, category_id, due, repeat, anchor, note)).fetchone()[0]
+        log_change(conn, "plan", pid, "create", {}, {"title": title, "amount_eur": amount, "due_date": due, "repeat": repeat})
         msg = f'Planned "{title}".'
     if due < today:
         msg += " It is already overdue."
@@ -165,9 +175,11 @@ def mark_paid(conn: psycopg.Connection, today: date, plan_id: int, transaction_i
     if repeat == "once":
         conn.execute("UPDATE planned_payments SET status = 'done', last_paid_on = %s, last_transaction_id = %s "
                      "WHERE id = %s", (today, transaction_id, plan_id))
+        log_change(conn, "plan", plan_id, "paid", {"status": "active"}, {"status": "done", "transaction_id": transaction_id})
         return PlanChangeOut(message=f'"{title}" is paid and off the list.')
     nxt = add_months(due, 1 if repeat == "monthly" else 12, anchor)
     conn.execute("UPDATE planned_payments SET due_date = %s, last_paid_on = %s, last_transaction_id = %s "
                  "WHERE id = %s", (nxt, today, transaction_id, plan_id))
+    log_change(conn, "plan", plan_id, "paid", {"due_date": due}, {"due_date": nxt, "transaction_id": transaction_id})
     plan = _plan(conn.execute(SELECT + "WHERE pp.id = %s", (plan_id,)).fetchone(), today)
     return PlanChangeOut(plan=plan, message=f'"{title}" is paid; next time: {nxt:%d %b %Y}.')
