@@ -111,3 +111,13 @@ def test_search_filter_shows_the_type_first_then_its_categories():
     assert '<select id="s-cat"' not in html and 'optgroup label="Type"' not in html      # the old mixed menu is gone
     search = html.split("async function runSearch()")[1].split("function bindSearch")[0]
     assert "args.category = s.category" in search and "args.type = s.type" in search     # both are sent together
+
+
+def test_categories_open_from_the_accounts_menu():
+    html = server.APP_HTML
+    menu = html.split("function renderAccounts()")[1].split("/* group form")[0]
+    assert 'id="open-cats"' in menu and "openCats(S.screen)" in menu
+    screen = html.split("function renderCats(s)")[1].split("const ICON_SET")[0]
+    for here in ("cat-new", "data-cat-into", "data-cat-edit", "data-cat-side"):
+        assert here in screen, here
+    assert "${c.name}" not in screen      # names always go through esc()
