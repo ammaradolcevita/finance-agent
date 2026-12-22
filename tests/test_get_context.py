@@ -62,10 +62,11 @@ def fake_db(monkeypatch):
     monkeypatch.setattr(server.db, "tx", fake_tx)
     monkeypatch.setattr(svc, "fetch_categories", lambda conn: ROWS)
     monkeypatch.setattr(svc, "list_accounts", lambda conn: [])
+    monkeypatch.setattr(svc, "opening_days", lambda conn: {})
     monkeypatch.setattr(server, "_settings", load_settings({"MCP_TOKEN": "a" * 43}))
 
 
-EXPECTED_TOOLS = {"get_context", "add_account", "preview_transactions", "save_draft", "find_transactions",
+EXPECTED_TOOLS = {"get_context", "app_guide", "add_account", "preview_transactions", "save_draft", "find_transactions",
                   "void_transaction", "update_transaction", "add_category", "update_category",
                   "merge_categories", "update_account", "run_query", "accounts_overview", "forecast_month",
                   "account_balance", "analysis_context", "open_app", "app_dashboard", "app_transaction", "app_work", "app_investment", "app_savings", "app_search",
@@ -110,3 +111,13 @@ def test_server_instructions_are_set():
     from app.server import mcp
 
     assert "personal accountant" in (mcp.instructions or "")
+
+
+@pytest.mark.anyio
+async def test_the_rules_also_travel_inside_get_context(fake_db):
+    """Some clients cut or drop the server instructions; a tool answer always arrives."""
+    from app.server import mcp
+
+    async with Client(mcp) as client:
+        result = await client.call_tool("get_context", {})
+    assert result.structured_content["how_to_work"] == mcp.instructions

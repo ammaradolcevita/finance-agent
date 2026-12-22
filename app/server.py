@@ -30,11 +30,12 @@ from app import db
 from app.auth import BearerAuthMiddleware
 from app.config import Settings, load_settings
 from app.errors import UserError
+from app import guide as guide_text
 from app.instructions import SERVER_INSTRUCTIONS
-from app.models import (AccountChangeOut, AddAccountOut, BalanceOut, CategoryChangeOut, ContextOut, DashboardOut,
+from app.models import (AccountChangeOut, AddAccountOut, BalanceOut, CategoryChangeOut, DashboardOut,
                         FindOut, ForecastOut, MergeOut, OpenAppOut, OverviewOut, PreviewOut, QueryOut, SaveOut,
                         TransactionIn, TransactionOut, TxType, UpdateOut, VoidOut)
-from app.models import AnalysisOut, NoteChangeOut, NotesOut
+from app.models import AnalysisOut, ChatContext, GuideOut, NoteChangeOut, NotesOut
 from app.models import GoalChangeOut, GoalsOut, InvestmentOut, PlanChangeOut, PlansOut, SavingsOut, SearchOut, WorkOut
 from app.services import accounts as accounts_service
 from app.services import analysis as analysis_service
@@ -224,12 +225,25 @@ mcp = MCPServer(name="finance-agent", instructions=SERVER_INSTRUCTIONS, extensio
 
 @mcp.tool(annotations=ToolAnnotations(title="Get context", read_only_hint=True))
 @logged_tool
-def get_context() -> ContextOut:
-    """Call this first in every chat. Returns today's date and weekday in the user's time zone,
-    the accounts (with descriptions, defaults and balances) and the active categories (with kind,
-    parent, description and aliases)."""
+def get_context() -> ChatContext:
+    """Call this first in every chat about money. Returns how_to_work (this server's rules: follow them), today's date
+    in the user's time zone, the accounts (what each is for, balance, defaults) and the categories (what belongs
+    where)."""
     with db.tx() as conn:
         return context_service.get_context(conn, settings().timezone)
+
+
+@mcp.tool(annotations=ToolAnnotations(title="Handbook", read_only_hint=True))
+@logged_tool
+def app_guide(topic: Literal["recording", "transfers_and_loans", "dollars_and_coins", "work_and_value", "fixing",
+                             "analysis", "money_left", "plans_goals_notes", "database", "about"]) -> GuideOut:
+    """The handbook of this money tracker, with worked examples. Read a topic BEFORE you record or explain something
+    you are not sure about: recording (purchases, products, receipts, refunds), transfers_and_loans (own accounts, lending,
+    borrowing, shared bills), dollars_and_coins, work_and_value (profit, loss, "my account is worth X"), fixing (corrections,
+    products, bank mismatch, categories, rules), analysis (questions, history, reviews), money_left (can I afford it),
+    plans_goals_notes, database (views and traps for run_query), about (how the app is built, what is possible, what needs
+    a yes, what is impossible)."""
+    return GuideOut(topic=topic, text=guide_text.guide(topic), other_topics=[t for t in guide_text.TOPICS if t != topic])
 
 
 @mcp.tool(annotations=ToolAnnotations(title="Add account"))
@@ -337,7 +351,8 @@ def update_transaction(
     units: Decimal | None = None,
 ) -> UpdateOut:
     """Fix fields of a recorded transaction ("it was 2.80, not 2.40", wrong category/account/date, add the
-    context). context = extra context the user gave about THIS purchase. Give only the fields that change; an empty
+    context). amount_eur = the new amount IN THE ACCOUNT'S OWN CURRENCY (dollars on a dollar account). Products can't be
+    changed here (app_guide "fixing"). context = extra context the user gave about THIS purchase. Give only the fields that change; an empty
     string clears merchant or context; tags replaces the list. The original_note of older records can't change.
     Names must match exactly or by alias. Old and new values are kept in the history. To change the type,
     void and record again. Show the user what will change and get a yes before calling."""
@@ -350,11 +365,12 @@ def update_transaction(
 
 @mcp.tool(annotations=ToolAnnotations(title="Add category"))
 @logged_tool
-def add_category(name: str, kind: Literal["regular", "structural", "excluded"] = "regular",
+def add_category(name: str, kind: Literal["regular", "structural", "excluded"] | None = None,
                  parent: str | None = None, description: str | None = None,
                  aliases: list[str] | None = None, icon: str | None = None,
                  side: Literal["expense", "income", "both"] | None = None) -> CategoryChangeOut:
-    """Create a category. kind: regular = everyday spending (in the forecast); structural = counts as
+    """Create a category. side: expense (default), income or both. kind (default: the parent's, else regular): regular =
+    everyday spending (in the forecast); structural = counts as
     spending but not in the forecast (rent, travel); excluded = neither spending nor income (loans).
     parent = an existing top-level category (two levels at most). description = one line on what belongs
     here (helps choose categories later). aliases = other words for it (e.g. 'AH'). icon = one emoji (or
@@ -484,9 +500,9 @@ def analysis_context(date_from: str | None = None, date_to: str | None = None,
 def forecast_month(account: str | None = None, balance_eur: Decimal | None = None) -> ForecastOut:
     """Baseline facts for "will my money last until the end of the month?" for the spending account (default
     expense account unless named): balance (or the one the user gives), spent this month, average REGULAR
-    spending per day overall and per category (last 60 days, never before the account's opening), days left
+    spending per day overall and per category (last 60 days, imported history included), days left
     after today, projected rest-of-month spending and expected end balance, and how many days of data it's
-    based on. This is only the baseline: adjust it with the user's context, explain, and label your estimates."""
+    based on. Planned payments are NOT subtracted: check list_planned_payments. This is only the baseline: adjust it with the user's context, explain, and label your estimates."""
     with db.tx() as conn:
         return forecast_service.forecast_month(conn, settings().timezone, _now(), account, balance_eur)
 
@@ -495,7 +511,8 @@ def forecast_month(account: str | None = None, balance_eur: Decimal | None = Non
 @logged_tool
 def account_balance(account: str | None = None, date: str | None = None) -> list[BalanceOut]:
     """Balance of one account (exact name) or of all active accounts at the end of a day (YYYY-MM-DD;
-    default: now). Coin accounts give coins held and net euros put in."""
+    default: now), in its own currency and in euros (balance_eur). Coin accounts: coins held, value_eur = today's value,
+    net_invested_eur = money put in, in the account's `currency`."""
     with db.tx() as conn:
         return accounts_service.balances_on(conn, settings().timezone, _now(), account, date)
 
@@ -517,7 +534,8 @@ def save_planned_payment(title: str | None = None, amount_eur: Decimal | None = 
                          remove: bool = False) -> PlanChangeOut:
     """Add a planned payment (title, amount_eur, due_date YYYY-MM-DD; repeat once/monthly/yearly; account
     defaults to the daily-expense account; category = an expense category), or change one (plan_id + the
-    fields to change), or take it off the list (plan_id + remove=true). Nothing is recorded as spent."""
+    fields to change), or take it off the list (plan_id + remove=true). Nothing is recorded as spent. Show the plan
+    and get a clear yes first."""
     with db.tx() as conn:
         return plans_service.save_plan(conn, _now().date(), plan_id=plan_id, title=title, amount_eur=amount_eur,
                                        due_date=due_date, repeat=repeat, account=account, category=category,
@@ -551,7 +569,7 @@ def save_goal(account: str | None = None, type: Literal["avoid", "limit", "no_sp
     """Add a goal for a month (default this month) or change / remove one (goal_id). Types: avoid = days
     without something (title like "No chips"; optional target_days aim); limit = spend at most target_eur
     (optional category); no_spend = target_days days without spending; profit = work account, target_eur
-    or target_pct of the start-of-month balance."""
+    or target_pct of the start-of-month balance. Show the goal and get a clear yes first."""
     with db.tx() as conn:
         return goals_service.save_goal(conn, settings().timezone, _now(), goal_id=goal_id, account=account,
                                        month=month, type=type, title=title, emoji=emoji, category=category,
@@ -580,8 +598,8 @@ def repeat_goals(account: str) -> GoalsOut:
 def list_notes(account: str | None = None, date_from: str | None = None, date_to: str | None = None,
                text: str | None = None) -> NotesOut:
     """The user's own notes about an account (a diary next to the numbers): why a week cost more, a trip,
-    plans. With a period (YYYY-MM-DD), returns the notes that overlap it. ALWAYS read them before explaining
-    or reviewing a period: they are the user's reasons behind the numbers."""
+    plans. With a period (YYYY-MM-DD), returns the notes that overlap it, plus notes without dates; at most 100.
+    analysis_context already contains them: call this only for the notes themselves."""
     with db.tx() as conn:
         return notes_service.list_notes(conn, account, date_from, date_to, text)
 

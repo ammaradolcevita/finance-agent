@@ -27,7 +27,7 @@ Views you can read (nothing else; one SELECT or WITH statement; 3 s; max 500 row
   category_kind, amount_eur, merchant, note, tags, amount, context) — spending: expenses +, refunds −; loans
   never included. Use top_category for "how much on <parent>" (it covers the parent and its children).
   category_kind: regular (everyday, in the forecast) or structural (rent, travel, unrecorded money).
-  context = the user's own reason for THIS ONE purchase (never about the day or the account; NULL = none
+  context = the user's extra context about THIS ONE purchase (never about the day or the account; NULL = none
   given, which is normal: most purchases have none). note = the original free text of older records
   (products and reasons mixed); what was bought is in v_items.
 - v_income(id, occurred_at, day, account_id, category_id, category, amount_eur, merchant, note, tags, amount,
@@ -52,7 +52,7 @@ Views you can read (nothing else; one SELECT or WITH statement; 3 s; max 500 row
 - v_planned_payments(id, title, amount_eur, account, category, due_date, repeat, status, last_paid_on, note)
   — bills and payments the user plans; note = the user's text about that plan.
 - v_goals(id, account, month, type, title, category, target_eur, target_pct, target_days, status,
-  days_held, days_slipped) — the user's monthly goals and how many days held / slipped.
+  days_held, days_slipped) — the user's monthly goals and how many days were ticked (days_slipped is unused).
 - v_account_notes(id, account, title, date_from, date_to, body, pinned, created_at, scope, account_id,
   account_is_active, updated_at) — the user's notes about an ACCOUNT. scope: account_about (what the
   account is for), account_general (thoughts, plans; no dates), account_day, account_period (date_from–

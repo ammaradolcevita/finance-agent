@@ -1,12 +1,14 @@
 """get_context: what Claude needs to know at the start of every chat."""
 
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import psycopg
 
-from app.models import AccountOut, CategoryOut, ContextOut
+from app.instructions import SERVER_INSTRUCTIONS
+from app.models import AccountOut, CategoryOut, ChatAccount, ChatCategory, ChatContext, ContextOut
 from app.services.accounts import list_accounts
+from app.services.fx import CURRENCIES
 
 
 def fetch_categories(conn: psycopg.Connection) -> list[tuple]:
@@ -44,5 +46,26 @@ def build_context(category_rows: list[tuple], timezone: ZoneInfo, now: datetime 
                       accounts=accounts, categories=categories, server_warnings=notes)
 
 
-def get_context(conn: psycopg.Connection, timezone: ZoneInfo) -> ContextOut:
-    return build_context(fetch_categories(conn), timezone, accounts=list_accounts(conn))
+def opening_days(conn: psycopg.Connection) -> dict[int, date]:
+    """Account id → the day of its opening balance (balances exist from that day on)."""
+    return dict(conn.execute("SELECT account_id, occurred_at::date FROM transactions "
+                             "WHERE type = 'opening' AND status = 'active'").fetchall())
+
+
+def get_context(conn: psycopg.Connection, timezone: ZoneInfo) -> ChatContext:
+    """What Claude gets at the start of a chat: only what it needs (no ids, icons or screen settings) plus the rules."""
+    full = build_context(fetch_categories(conn), timezone, accounts=list_accounts(conn))
+    opened = opening_days(conn)
+    accounts = []
+    for a in full.accounts:
+        coin = a.unit not in CURRENCIES
+        default = [word for word, on in (("expense", a.is_default_expense), ("income", a.is_default_income)) if on]
+        accounts.append(ChatAccount(
+            name=a.name, description=a.description, kind=a.kind, currency=a.currency,
+            balance=None if coin else a.balance, coin=a.unit if coin else None,
+            coins=a.balance_units if coin else None, put_in=a.balance if coin else None,
+            default_for=default, balance_since=opened.get(a.id)))
+    categories = [ChatCategory(name=c.name, kind=c.kind, side="both" if c.kind == "excluded" else c.side, parent=c.parent,
+                               description=c.description, aliases=c.aliases) for c in full.categories]
+    return ChatContext(how_to_work=SERVER_INSTRUCTIONS, today=full.today, weekday=full.weekday, timezone=full.timezone,
+                       accounts=accounts, categories=categories, server_warnings=full.server_warnings)
