@@ -119,3 +119,28 @@ def test_revaluation_shows_as_market_gain(world):
     broker = out.accounts[0]
     assert ("revaluation", "market") in {(f.kind, f.name) for f in broker.money_in}
     assert broker.end_eur == D("5300") and not out.warnings
+
+
+# --- the schema card Claude reads must match the real views ---------------------------------
+
+def _card_views() -> dict[str, list[str]]:
+    """{'v_spending': ['id', 'occurred_at', ...], ...} read from SCHEMA_CARD's '- name(col, col, ...)' lines."""
+    import re
+
+    from app.services.query import SCHEMA_CARD
+    found = {}
+    for m in re.finditer(r"^- (\w+)\(([^)]*)\)", SCHEMA_CARD, re.M | re.S):
+        found[m.group(1)] = [c.strip() for c in m.group(2).replace("\n", " ").split(",")]
+    return found
+
+
+def test_schema_card_lists_every_readable_view_with_its_real_columns(db_conn):
+    """If a migration changes a view and the card is not updated, Claude would guess columns: this fails first."""
+    from app.admin import READER_VIEWS
+    card = _card_views()
+    assert set(READER_VIEWS) | {"change_log"} == set(card), "the card and READER_VIEWS list different views"
+    for view, columns in card.items():
+        real = [r[0] for r in db_conn.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = %s "
+            "ORDER BY ordinal_position", (view,)).fetchall()]
+        assert columns == real, f"{view}: card says {columns}, the database has {real}"
