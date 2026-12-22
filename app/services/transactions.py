@@ -13,7 +13,7 @@ import re
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -62,8 +62,8 @@ SIDE_OF_TYPE = {"expense": "expense", "refund": "expense", "income": "income"}  
 def side_problem(category: CategoryRow, type_: str, categories: list[CategoryRow]) -> str | None:
     """An income can't be filed under an expense category (Groceries) and the other way round."""
     need = SIDE_OF_TYPE.get(type_)
-    if need is None or category.side in (need, "both"):
-        return None
+    if need is None or category.side in (need, "both") or category.kind == "excluded":
+        return None                       # loans go both ways: lent / paid back = expense, borrowed / got back = income
     fitting = [c.name for c in categories if c.side in (need, "both")][:12]
     word = "income" if need == "income" else "expense"
     article = "a" if type_ == "refund" else "an"
@@ -72,6 +72,10 @@ def side_problem(category: CategoryRow, type_: str, categories: list[CategoryRow
             f"Pick an {word} category"
             + (f": {', '.join(fitting)}" if fitting else "")
             + f" — or add one with add_category(side=\"{word}\").")
+
+
+def _symbol(currency: str) -> str:
+    return {"EUR": "€", "USD": "$"}.get(currency, currency)
 
 
 def _check_cents(value: Decimal | None, what: str) -> None:
@@ -183,6 +187,13 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
     # 4. Amount (a revaluation is calculated from the value the user states).
     typed = t.amount if t.amount is not None else t.amount_eur
     typed_cur = (t.currency or (account.currency if account and t.amount is not None else "EUR")).upper()
+    # Both given = the amount as the user said it AND what the bank really took or received in euros.
+    bank_eur = t.amount_eur if t.amount is not None and t.type not in ("opening", "revaluation") else None
+    if bank_eur is not None and typed_cur == "EUR" and bank_eur != t.amount:
+        raise UserError("two_amounts", f"amount ({t.amount}) and amount_eur ({bank_eur}) are both in euros but differ. "
+                                       "Give one, or set currency for the foreign amount.")
+    if bank_eur is not None and bank_eur <= 0:
+        raise UserError("invalid_amount", "Amounts are positive; the type gives the direction.")
     if account and t.type in ("opening", "revaluation"):
         typed_cur = account.currency               # an account's own balance is always in its own money
     amount, stated, balance_then = typed, None, None
@@ -190,15 +201,17 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
         if account and account.is_coin:
             raise UserError("invalid_type", "Coin accounts are valued as coins × price; no revaluation is needed.")
         if t.new_value_eur is None:
-            notes.ask("What is the account worth now, in euros?")
+            word = "dollars" if account and account.currency == "USD" else "euros"
+            notes.ask(f"What is the account worth now, in {word}?")
         elif account:
-            balance_then, _ = balance_at(conn, account.id)
+            balance_then, _ = balance_at(conn, account.id, when)         # on that day, not today
             amount = t.new_value_eur - balance_then
             if amount == 0:
-                raise UserError("no_change", f"{account.name} is already at {balance_then:.2f} €; nothing to record.")
+                raise UserError("no_change", f"{account.name} is already at {balance_then:.2f} "
+                                             f"{_symbol(account.currency)}; nothing to record.")
             stated = t.new_value_eur
     elif amount is None:
-        notes.ask("How much was it, in euros?")
+        notes.ask("How much was it?")
     elif t.type != "opening" and amount <= 0:
         raise UserError("invalid_amount",
                         "Amounts are positive; the type gives the direction (use a refund for money back).")
@@ -237,8 +250,18 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
     acc_cur = account.currency
     if typed_cur not in ("EUR", "USD"):
         raise UserError("invalid_currency", "The currency must be EUR or USD.")
-    native = amount if typed_cur == acc_cur else fx.convert(conn, amount, day, typed_cur, acc_cur)
-    euros = native if acc_cur == "EUR" else (amount if typed_cur == "EUR" else fx.convert(conn, native, day, acc_cur, "EUR"))
+    if typed_cur == acc_cur:
+        native = amount
+    elif bank_eur is not None and acc_cur == "EUR":
+        native = bank_eur                           # the bank's own euro amount beats the ECB rate
+    else:
+        native = fx.convert(conn, amount, day, typed_cur, acc_cur)
+    if acc_cur == "EUR":
+        euros = native
+    elif bank_eur is not None:
+        euros = bank_eur
+    else:
+        euros = amount if typed_cur == "EUR" else fx.convert(conn, native, day, acc_cur, "EUR")
     if typed_cur != acc_cur and not coin_accounts and units is None:
         units, unit = amount, typed_cur             # keep what was really paid, e.g. 12 USD on a euro card
     arrived = None
@@ -278,6 +301,11 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
 
     # 8. Products and the extra context of the purchase.
     items, items_check = _items(t, amount, typed_cur, notes)
+    if typed_cur != acc_cur and amount:               # product prices are kept in the account's money, like the total
+        for line in items:
+            for key in ("price_eur", "discount_eur"):
+                if line.get(key) is not None:
+                    line[key] = str((Decimal(str(line[key])) * native / amount).quantize(Decimal("0.01"), ROUND_HALF_UP))
     context = _context(t, notes)
     if old_warning:
         notes.warn(old_warning)
@@ -360,7 +388,7 @@ def _summary(p: dict, tz: ZoneInfo) -> str:
         parts.append(p["category_name"])
     parts.append(in_words(datetime.fromisoformat(p["occurred_at"]), tz, p["exact_time"]))
     if p["stated_balance_eur"]:
-        parts.append(f"new value {Decimal(p['stated_balance_eur']):.2f} € (was {Decimal(p['balance_at_preview']):.2f} €)")
+        parts.append(f"new value {Decimal(p['stated_balance_eur']):.2f} {sym} (was {Decimal(p['balance_at_preview']):.2f} {sym})")
     if p["merchant"]:
         parts.append(p["merchant"])
     if p["tags"]:
@@ -396,7 +424,10 @@ def preview_transactions(conn: psycopg.Connection, transactions: list[Transactio
     payloads, questions, warnings = [], [], []
     for n, t in enumerate(transactions, start=1):
         notes = _Notes(f"#{n}: " if len(transactions) > 1 else "")
-        payload = _normalize(conn, t, accounts, categories, tz, now, notes)
+        try:
+            payload = _normalize(conn, t, accounts, categories, tz, now, notes)
+        except UserError as e:                        # say which record of a batch is wrong
+            raise UserError(e.code, notes.prefix + e.message, e.suggestions) from e
         questions += notes.questions
         warnings += notes.warnings
         if payload:
@@ -475,11 +506,12 @@ def save_draft(conn: psycopg.Connection, draft_id: str) -> SaveOut:
     ids: list[int] = []
     for p in items:
         if p["type"] == "revaluation":
-            now_balance, _ = balance_at(conn, p["account_id"])
+            now_balance, _ = balance_at(conn, p["account_id"], datetime.fromisoformat(p["occurred_at"]))
             if now_balance != Decimal(p["balance_at_preview"]):
                 raise UserError("balance_changed",
                                 f"{p['account_name']}'s balance changed since the preview "
-                                f"({Decimal(p['balance_at_preview']):.2f} € → {now_balance:.2f} €). "
+                                f"({Decimal(p['balance_at_preview']):.2f} → {now_balance:.2f} "
+                                f"{_symbol(p.get('currency', 'EUR'))}). "
                                 "Preview the revaluation again.")
         try:
             tid = conn.execute(
@@ -509,12 +541,14 @@ def save_draft(conn: psycopg.Connection, draft_id: str) -> SaveOut:
 
 _SELECT = (
     "SELECT t.id, t.occurred_at, t.occurred_at::date, t.type, t.amount_eur, a.name, ta.name, c.name,"
-    "       t.merchant, t.context, t.note, t.tags, t.units, t.unit, t.status, t.void_reason "
+    "       t.merchant, t.context, t.note, t.tags, t.units, t.unit, t.status, t.void_reason,"
+    "       t.amount, a.currency, t.to_amount, ta.currency "
     "FROM transactions t JOIN accounts a ON a.id = t.account_id "
     "LEFT JOIN accounts ta ON ta.id = t.to_account_id LEFT JOIN categories c ON c.id = t.category_id "
 )
 _FIELDS = ["id", "occurred_at", "day", "type", "amount_eur", "account", "to_account", "category",
-           "merchant", "context", "original_note", "tags", "units", "unit", "status", "void_reason"]
+           "merchant", "context", "original_note", "tags", "units", "unit", "status", "void_reason",
+           "amount", "currency", "to_amount", "to_currency"]
 
 
 def load_transactions(conn: psycopg.Connection, ids: list[int]) -> list[TransactionOut]:

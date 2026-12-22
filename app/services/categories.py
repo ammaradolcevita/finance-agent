@@ -107,26 +107,27 @@ def _clean_aliases(aliases: list[str]) -> list[str]:
     return result
 
 
-def add_category(conn: psycopg.Connection, name: str, kind: str = "regular", parent: str | None = None,
+def add_category(conn: psycopg.Connection, name: str, kind: str | None = None, parent: str | None = None,
                  description: str | None = None, aliases: list[str] | None = None,
                  icon: str | None = None, side: str | None = None) -> CategoryChangeOut:
-    """side: expense (default), income or both. A subcategory without a side takes its parent's."""
+    """side: expense (default), income or both. A subcategory takes its parent's kind and side unless given; loans
+    (kind excluded) always go both ways, and everything inside a loans category is a loan too."""
     name = " ".join(name.split())
     if not name:
         raise UserError("invalid_name", "The category needs a name.")
-    if kind not in KINDS:
+    if kind is not None and kind not in KINDS:
         raise UserError("invalid_kind", "kind must be regular, structural or excluded.")
     aliases = _clean_aliases(aliases or [])
     _check_free(conn, [name, *aliases])
     if normalize(name) in {normalize(a) for a in aliases}:
         raise UserError("invalid_alias", "An alias can't be the same as the name.")
     parent_id = _parent_for(conn, parent, None) if parent else None
-    if side:
-        side = _check_side(side)
-    elif parent_id:
-        side = conn.execute("SELECT side FROM categories WHERE id = %s", (parent_id,)).fetchone()[0]
-    else:
-        side = "both" if kind == "excluded" else "expense"
+    parent_kind, parent_side = conn.execute("SELECT kind, side FROM categories WHERE id = %s",
+                                            (parent_id,)).fetchone() if parent_id else (None, None)
+    kind = "excluded" if parent_kind == "excluded" else kind or parent_kind or "regular"
+    side = _check_side(side) if side else parent_side or "expense"
+    if kind == "excluded":
+        side = "both"
     cid = conn.execute(
         "INSERT INTO categories (name, kind, parent_id, description, aliases, icon, side) "
         "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
@@ -194,6 +195,11 @@ def update_category(conn: psycopg.Connection, name: str, *, new_name: str | None
             if used:
                 warnings.append(f"{used} past record(s) in this category are of the other side; they stay as they "
                                 "are. Move them to a fitting category if you want clean totals.")
+    if new["parent_id"] and new["parent_id"] != old_parent and conn.execute(
+            "SELECT kind FROM categories WHERE id = %s", (new["parent_id"],)).fetchone()[0] == "excluded":
+        new["kind"] = "excluded"                       # inside a loans category everything is a loan
+    if new["kind"] == "excluded" and (new["kind"] != old_kind or side is not None):
+        new["side"] = "both"                           # loans go both ways
     if archived is not None:
         if archived and has_children:
             raise UserError("has_children", "Archive or move its subcategories first.")

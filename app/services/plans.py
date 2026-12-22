@@ -137,7 +137,7 @@ def save_plan(conn: psycopg.Connection, today: date, *, plan_id: int | None = No
             raise UserError("unknown_account", "Which account will it be paid from?")
         account_id = row[0]
     if category is not None:
-        category_id = _id_of(conn, "categories", category, "AND side IN ('expense', 'both')") if category.strip() else None
+        category_id = _id_of(conn, "categories", category, "AND (side IN ('expense', 'both') OR kind = 'excluded')") if category.strip() else None
     else:
         category_id = old[3] if old else None
     note = (note.strip() or None) if note is not None else (old[6] if old else None)

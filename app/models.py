@@ -27,8 +27,8 @@ class ItemIn(BaseModel):
     quantity: Decimal = Field(Decimal(1), gt=0)
     quantity_unit: QuantityUnit | None = Field(None, description="pcs, kg, g, l or ml")
     price_eur: Decimal | None = Money("Line total after discount, ONLY if known (receipt or the user said it); "
-                                      "never estimate or split a total. Leave it out when unknown. Discount and "
-                                      "deposit-return lines are negative", default=None)
+                                      "never estimate or split a total. Leave it out when unknown. Deposit-return "
+                                      "lines are negative", default=None)
     discount_eur: Decimal | None = Field(None, ge=0, max_digits=12, decimal_places=2,
                                          description="Money SAVED on this line (positive), whenever the receipt or "
                                                      "the user shows a discount; price_eur is already after it. "
@@ -42,8 +42,8 @@ class TransactionIn(BaseModel):
         "Euros, positive. Not needed for revaluation (give new_value_eur). Opening may be any amount.",
         default=None)
     amount: Decimal | None = Money(
-        "The amount as the user said it, in `currency` (default: the account's own currency). Use this OR "
-        "amount_eur. Positive; the type gives the direction.", default=None)
+        "The amount as the user said it, in `currency` (default: the account's own currency). For foreign "
+        "money add amount_eur if the bank shows the euros. Positive; the type gives the direction.", default=None)
     currency: Literal["EUR", "USD"] | None = Field(
         None, description="Currency of `amount` (e.g. USD for a dollar payment from a euro card; the server "
                           "converts at that day's ECB rate and keeps the dollars on the record)")
@@ -53,7 +53,7 @@ class TransactionIn(BaseModel):
                              description="YYYY-MM-DD in the user's time zone; omit for 'now'")
     time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$", description="HH:MM; a date without time = 12:00")
     account: str | None = Field(None, max_length=100,
-                                description="Account name or alias; omit to use the default account")
+                                description="Account name; omit to use the default account")
     to_account: str | None = Field(None, max_length=100, description="Only for transfers: the receiving account")
     category: str | None = Field(None, max_length=100,
                                  description="Required for expense and refund; optional for income and transfer")
@@ -67,7 +67,7 @@ class TransactionIn(BaseModel):
     tags: list[str] = Field(default_factory=list, max_length=10)
     units: Decimal | None = Field(None, gt=0, description="Coins (for coin accounts) or foreign money paid")
     unit: str | None = Field(None, pattern=r"^[A-Za-z0-9]{2,10}$", description="e.g. BTC, USD")
-    new_value_eur: Decimal | None = Money("Revaluation only: the value the user says the account is worth now",
+    new_value_eur: Decimal | None = Money("Revaluation only: what the account is worth, IN THE ACCOUNT'S OWN currency",
                                           default=None)
     items: list[ItemIn] = Field(default_factory=list, max_length=200)
     source: Literal["chat", "receipt"] = "chat"
@@ -118,6 +118,47 @@ class ContextOut(BaseModel):
     accounts: list[AccountOut]
     categories: list[CategoryOut]
     server_warnings: list[str] = Field(default_factory=list, description="Messages from the app (not the user's words): anything Claude should know before acting")
+
+
+class ChatAccount(BaseModel):
+    """An account as Claude sees it at the start of a chat."""
+    name: str
+    description: str | None = None
+    kind: str = Field(description="spending | savings | work | investment | other")
+    currency: str = Field(description="The account's own money: EUR or USD")
+    balance: Decimal | None = Field(None, description="Money on it now, in `currency`; empty for coin accounts")
+    coin: str | None = Field(None, description="Coin accounts only: the coin's code")
+    coins: Decimal | None = Field(None, description="Coin accounts only: how many coins")
+    put_in: Decimal | None = Field(None, description="Coin accounts only: money put in, in `currency`. NOT today's value "
+                                                     "(that is account_balance.value_eur)")
+    default_for: list[str] = Field(default_factory=list, description="expense and/or income: used when no account is named")
+    balance_since: date | None = Field(None, description="Day of the opening balance; earlier records are history")
+
+
+class ChatCategory(BaseModel):
+    name: str
+    kind: str = Field(description="regular = everyday; structural = spending, but not in the daily average; "
+                                  "excluded = loans, neither spending nor income")
+    side: str = Field(description="expense | income | both")
+    parent: str | None = None
+    description: str | None = Field(None, description="What belongs here and what does not")
+    aliases: list[str] = Field(default_factory=list)
+
+
+class ChatContext(BaseModel):
+    how_to_work: str = Field(description="The rules of this server. Follow them in the whole chat")
+    today: date = Field(description="Today in the user's time zone. Use it for 'today', 'yesterday', etc.")
+    weekday: str
+    timezone: str
+    accounts: list[ChatAccount]
+    categories: list[ChatCategory]
+    server_warnings: list[str] = Field(default_factory=list, description="Messages from the app, not the user's words")
+
+
+class GuideOut(BaseModel):
+    topic: str
+    text: str
+    other_topics: list[str]
 
 
 class AddAccountOut(BaseModel):
@@ -190,6 +231,11 @@ class TransactionOut(BaseModel):
     status: Literal["active", "void"]
     void_reason: str | None = None
     items: list[ItemOut] = Field(default_factory=list)
+    amount: Decimal | None = Field(None, description="The amount in the account's own `currency`: this is what "
+                                                     "update_transaction changes")
+    currency: str = "EUR"
+    to_amount: Decimal | None = Field(None, description="Transfers: what arrived, in `to_currency`")
+    to_currency: str | None = None
 
 
 class SaveOut(BaseModel):
