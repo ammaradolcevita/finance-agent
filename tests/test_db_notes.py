@@ -23,6 +23,7 @@ def test_a_period_finds_every_note_that_overlaps_it(world):
     assert one.date_from == one.date_to == date(2026, 6, 10)                  # one date = that day
     d = dashboard(conn, AMS, now, "2026-06-01", "2026-06-15", account="Test Card")
     assert {n.title for n in d.notes} == {"About", "One day", "Trip week"}
+    assert d.notes_count == 4 and dashboard(conn, AMS, now, account="Test Main Bank").notes_count == 0   # all dates
 
 
 def test_notes_can_be_changed_searched_and_removed(world):

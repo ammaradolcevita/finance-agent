@@ -415,6 +415,7 @@ def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: 
         income_groups=_groups(conn, "v_income", start, end, prev, acc),
         transactions=transactions, has_more=has_more, quick_categories=_quick(conn, today),
         accounts=accounts, account_groups=folders, total_eur=total, total_complete=complete, notes=notes,
+        notes_count=notes_service.count_notes(conn, acc) if acc is not None else 0,
         currency=next((a.currency for a in accounts if a.id == acc), "EUR") if acc is not None else "EUR",
         categories=build_context(fetch_categories(conn), tz, now).categories,
     )

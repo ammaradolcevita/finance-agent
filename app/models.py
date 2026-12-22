@@ -440,6 +440,7 @@ class DashboardOut(BaseModel):
     accounts: list[AccountOut]
     account_groups: list[AccountGroup] = Field(default_factory=list, description="Folders of accounts, A–Z")
     total_eur: Decimal = Field(Decimal("0"), description="All money: euro balances + coins at live price")
+    notes_count: int = Field(0, description="All notes of the chosen account, any date")
     notes: list["NoteOut"] = Field(default_factory=list, description="The account's notes overlapping the period "
                                                                       "(or matching the search text)")
     total_complete: bool = Field(True, description="False when a coin price or a USD rate was missing (≈ total)")

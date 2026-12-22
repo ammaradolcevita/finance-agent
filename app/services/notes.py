@@ -126,6 +126,12 @@ def save_note(conn: psycopg.Connection, *, note_id: int | None = None, account: 
 ABOUT = "About"
 
 
+def count_notes(conn: psycopg.Connection, account_id: int) -> int:
+    """How many notes the account has (removed ones don't count): the small number on its balance card."""
+    return conn.execute("SELECT count(*) FROM account_notes WHERE account_id = %s AND status = 'active'",
+                        (account_id,)).fetchone()[0]
+
+
 def about_note(conn: psycopg.Connection, account_id: int) -> tuple[int, str] | None:
     """(note id, text) of the account's "About" note, or None."""
     return conn.execute("SELECT id, body FROM account_notes WHERE account_id = %s AND status = 'active' AND pinned "
