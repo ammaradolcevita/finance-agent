@@ -97,4 +97,4 @@ def forecast_month(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, accoun
         account=name, today=today, balance_eur=_cents(balance), spent_this_month_eur=spent_all,
         spent_this_month_regular_eur=spent_regular, days_left=days_left, window_from=window_from,
         days_of_data=days_of_data, avg_per_day_eur=_cents(avg_per_day), by_category=by_category,
-        projected_rest_of_month_eur=projected, expected_end_balance_eur=_cents(balance - projected), notes=notes)
+        projected_rest_of_month_eur=projected, expected_end_balance_eur=_cents(balance - projected), server_warnings=notes)

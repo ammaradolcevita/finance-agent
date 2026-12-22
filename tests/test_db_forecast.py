@@ -33,19 +33,19 @@ def test_baseline_uses_regular_spending_of_the_spending_account_only(world):
     assert f.projected_rest_of_month_eur == D("10.00") * f.days_left
     assert f.balance_eur == D("150") - 10 - 450
     assert f.expected_end_balance_eur == f.balance_eur - f.projected_rest_of_month_eur
-    assert any("rough" in n for n in f.notes)          # honest about having little data
+    assert any("rough" in n for n in f.server_warnings)          # honest about having little data
 
 
 def test_balance_given_by_the_user_is_used(world):
     conn, now = world
     f = forecast_month(conn, AMS, now, balance_eur=D("100"))
-    assert f.balance_eur == D("100.00") and any("balance the user gave" in n for n in f.notes)
+    assert f.balance_eur == D("100.00") and any("balance the user gave" in n for n in f.server_warnings)
 
 
 def test_no_spending_yet_projects_zero(world):
     conn, now = world
     f = forecast_month(conn, AMS, now)
-    assert f.projected_rest_of_month_eur == D("0.00") and any("No regular spending" in n for n in f.notes)
+    assert f.projected_rest_of_month_eur == D("0.00") and any("No regular spending" in n for n in f.server_warnings)
 
 
 def test_forecast_needs_a_euro_account(world):
@@ -65,7 +65,7 @@ def test_balance_on_a_date_before_and_after_a_purchase(world):
     assert today.balance_eur == D("130")
     yesterday = (now - timedelta(days=1)).date().isoformat()
     before = acc.balances_on(conn, AMS, now, account="Test Card", on=yesterday)[0]
-    assert before.balance_eur == D("0") and "records start" in before.note   # opened only today
+    assert before.balance_eur == D("0") and "records start" in before.server_warning   # opened only today
 
 
 def test_all_accounts_and_no_future_dates(world):

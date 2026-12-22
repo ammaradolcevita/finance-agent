@@ -105,7 +105,7 @@ class ContextOut(BaseModel):
     timezone: str
     accounts: list[AccountOut]
     categories: list[CategoryOut]
-    notes: list[str] = Field(default_factory=list, description="Anything Claude should know before acting")
+    server_warnings: list[str] = Field(default_factory=list, description="Messages from the app (not the user's words): anything Claude should know before acting")
 
 
 class AddAccountOut(BaseModel):
@@ -264,7 +264,7 @@ class ForecastOut(BaseModel):
     by_category: list[CategoryRate]
     projected_rest_of_month_eur: Decimal = Field(description="avg_per_day × days_left (baseline only)")
     expected_end_balance_eur: Decimal = Field(description="balance − projected (baseline only)")
-    notes: list[str] = Field(default_factory=list)
+    server_warnings: list[str] = Field(default_factory=list, description="Messages from the app about this baseline")
 
 
 class BalanceOut(BaseModel):
@@ -277,7 +277,7 @@ class BalanceOut(BaseModel):
     value_eur: Decimal | None = Field(None, description="Coin accounts, today only: coins × live price")
     balance: Decimal | None = Field(None, description="Money accounts: balance in the account's own currency")
     currency: str = "EUR"
-    note: str | None = None
+    server_warning: str | None = Field(None, description="A message from the app, not the user's words")
 
 
 class DayTotal(BaseModel):
@@ -523,7 +523,7 @@ class InvestmentOut(BaseModel):
     gain_pct: Decimal | None = None
     range: str
     series: list[PricePoint] = Field(default_factory=list)
-    notes: str | None = None
+    about: str | None = Field(None, description="The account's pinned \"About\" note (the user's own words)")
     price_note: str | None = Field(None, description="Why there is no live price, if there isn't")
     currency: str = Field("USD", description="All money fields of this answer are in this currency")
     chart_from: date | None = Field(None, description="First day of the chart")

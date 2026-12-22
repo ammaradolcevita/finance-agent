@@ -32,14 +32,14 @@ def test_categories_are_passed_through():
 def test_without_accounts_claude_is_told_to_set_them_up():
     ctx = build_context(ROWS, AMS, now=datetime(2026, 12, 1, 12, tzinfo=AMS))
     assert ctx.accounts == []
-    assert any("day-one setup" in n for n in ctx.notes)
+    assert any("day-one setup" in n for n in ctx.server_warnings)
 
 
 def test_missing_defaults_are_pointed_out():
     accounts = [AccountOut(id=1, name="Main", is_default_income=True)]
     ctx = build_context(ROWS, AMS, now=datetime(2026, 12, 1, 12, tzinfo=AMS), accounts=accounts)
-    assert any("daily expenses" in n for n in ctx.notes)
-    assert not any("for income" in n for n in ctx.notes)
+    assert any("daily expenses" in n for n in ctx.server_warnings)
+    assert not any("for income" in n for n in ctx.server_warnings)
 
 
 # --- through MCP -----------------------------------------------------------------

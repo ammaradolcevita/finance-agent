@@ -188,7 +188,7 @@ def investment(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, account: s
     notes = about[1] if about else None
     units, invested = Decimal(units or 0), Decimal(invested or 0)
     range_ = range_ if range_ in (*RANGES, "all", "custom") else "all"
-    out = InvestmentOut(account=name, unit=unit, units=units, invested_eur=invested, range=range_, notes=notes,
+    out = InvestmentOut(account=name, unit=unit, units=units, invested_eur=invested, range=range_, about=notes,
                         currency=currency)
     # Every purchase and sale of this account, from the very first (not limited to the period picked elsewhere).
     from app.services.dashboard import _rows                     # here, not at the top: dashboard imports coins

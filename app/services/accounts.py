@@ -216,7 +216,7 @@ def balances_on(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, account: 
                         r = None
                 in_eur = (euros * r).quantize(Decimal("0.01")) if r is not None else None
             result.append(BalanceOut(account=name, unit=unit, on=day, balance_eur=in_eur, balance=euros,
-                                     currency=currency, note=note))
+                                     currency=currency, server_warning=note))
         else:
             value = None
             if day == today:
@@ -231,7 +231,7 @@ def balances_on(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, account: 
             result.append(BalanceOut(account=name, unit=unit, on=day, units=coins, net_invested_eur=euros,
                                      currency=currency,
                                      value_eur=value,
-                                     note=note or (None if value is not None else
+                                     server_warning=note or (None if value is not None else
                                                    "No live price for this day: value = coins × price; say it's "
                                                    "an estimate if you look the price up.")))
     return result

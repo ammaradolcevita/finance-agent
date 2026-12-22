@@ -41,7 +41,7 @@ def build_context(category_rows: list[tuple], timezone: ZoneInfo, now: datetime 
         for r in category_rows
     ]
     return ContextOut(today=now.date(), weekday=now.strftime("%A"), timezone=timezone.key,
-                      accounts=accounts, categories=categories, notes=notes)
+                      accounts=accounts, categories=categories, server_warnings=notes)
 
 
 def get_context(conn: psycopg.Connection, timezone: ZoneInfo) -> ContextOut:
