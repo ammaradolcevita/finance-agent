@@ -34,9 +34,10 @@ from app.instructions import SERVER_INSTRUCTIONS
 from app.models import (AccountChangeOut, AddAccountOut, BalanceOut, CategoryChangeOut, ContextOut, DashboardOut,
                         FindOut, ForecastOut, MergeOut, OpenAppOut, OverviewOut, PreviewOut, QueryOut, SaveOut,
                         TransactionIn, TransactionOut, TxType, UpdateOut, VoidOut)
-from app.models import NoteChangeOut, NotesOut
+from app.models import AnalysisOut, NoteChangeOut, NotesOut
 from app.models import GoalChangeOut, GoalsOut, InvestmentOut, PlanChangeOut, PlansOut, WorkOut
 from app.services import accounts as accounts_service
+from app.services import analysis as analysis_service
 from app.services import coins as coins_service
 from app.services import goals as goals_service
 from app.services import notes as notes_service
@@ -428,6 +429,25 @@ def accounts_overview(date_from: str | None = None, date_to: str | None = None,
     and don't present the numbers as correct."""
     with db.tx() as conn:
         return overview_service.accounts_overview(conn, settings().timezone, _now(), date_from, date_to, account)
+
+
+@mcp.tool(annotations=ToolAnnotations(title="Analyse a period", read_only_hint=True))
+@logged_tool
+def analysis_context(date_from: str | None = None, date_to: str | None = None,
+                     account: str | None = None) -> AnalysisOut:
+    """Start here for "analyse my spending", patterns, reviews and advice. One answer for a period (default: this
+    month so far; YYYY-MM-DD; at most 400 days) and all accounts (or one):
+    - facts: totals and spending per category, calculated by code;
+    - transactions: EVERY purchase, refund and income, each with its own products, purchase_context (the user's
+      reason for THAT purchase only) and original_note (older free text);
+    - account_notes: the user's notes about an ACCOUNT, separate from purchases; scope says what each is about
+      (account_about, account_general, account_day, account_period) and overlap whether it covers the whole
+      period or only part of it;
+    - coverage: how many purchases have a reason. Most have none: analyse all of them; reasons only explain some.
+    Never apply one purchase's context to other purchases or the day; use a dated note only for purchases inside
+    its dates on its account. Name the source of every reason."""
+    with db.tx() as conn:
+        return analysis_service.analysis_context(conn, settings().timezone, _now(), date_from, date_to, account)
 
 
 @mcp.tool(annotations=ToolAnnotations(title="Forecast baseline", read_only_hint=True))

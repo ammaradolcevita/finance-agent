@@ -581,3 +581,73 @@ class NoteChangeOut(BaseModel):
 
 
 DashboardOut.model_rebuild()
+
+
+# --- analysis: facts + the user's reasons, each labelled with what it belongs to -----------------------------
+
+class AnalysisItem(BaseModel):
+    name: str
+    price: Decimal | None = Field(None, description="In the purchase's currency; None = not known (not 0)")
+
+
+class AnalysisTx(BaseModel):
+    """One purchase or income with ITS OWN text. Nothing in here is about other purchases or the day."""
+    id: int
+    day: date
+    type: TxType
+    account: str
+    category: str | None = None
+    top_category: str | None = None
+    merchant: str | None = None
+    amount_eur: Decimal = Field(description="Positive; refunds are negative in the totals")
+    items: list[AnalysisItem] = Field(default_factory=list, description="What was bought")
+    purchase_context: str | None = Field(None, description="scope = this transaction only: the user's reason")
+    original_note: str | None = Field(None, description="scope = this transaction only: older free text "
+                                                        "(products and reasons mixed)")
+
+
+class AnalysisCategory(BaseModel):
+    category: str
+    amount_eur: Decimal
+    count: int
+
+
+class AnalysisFacts(BaseModel):
+    source: Literal["computed"] = "computed"
+    spent_eur: Decimal = Field(description="All spending in the period (refunds subtracted, loans excluded)")
+    income_eur: Decimal = Field(description="Real income in the period (loans excluded)")
+    by_category: list[AnalysisCategory] = Field(description="Spending per top-level category, biggest first")
+
+
+class AnalysisNote(BaseModel):
+    """The user's note about an ACCOUNT (never about one purchase)."""
+    id: int
+    scope: str = Field(description="account_about | account_general | account_day | account_period")
+    account: str = Field(description="The account it belongs to; it never explains other accounts")
+    title: str
+    date_from: date | None = None
+    date_to: date | None = None
+    overlap: Literal["full", "partial", "no_dates"] = Field(
+        description="full = the note's dates are inside the period; partial = it only partly covers it")
+    text: str
+
+
+class AnalysisCoverage(BaseModel):
+    transactions_total: int
+    with_purchase_context: int
+    with_original_note: int
+    with_items: int
+
+
+class AnalysisOut(BaseModel):
+    period_from: date
+    period_to: date
+    account: str | None = Field(None, description="The one account asked for, or None = all accounts")
+    facts: AnalysisFacts
+    transactions: list[AnalysisTx] = Field(description="Every purchase, refund and income of the period, newest "
+                                                       "first; each carries only its own text")
+    truncated: bool = Field(False, description="True if more transactions exist than were returned")
+    account_notes: list[AnalysisNote] = Field(description="Notes about accounts, separate from purchases")
+    coverage: AnalysisCoverage = Field(description="How many purchases have a reason: most have none, that is "
+                                                   "normal; never generalise from a few")
+    server_warnings: list[str] = Field(default_factory=list)

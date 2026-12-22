@@ -70,6 +70,8 @@ RECORDING GUIDE (situation -> how it is recorded)
   on your own.
 
 FORECASTS AND ADVICE
+- For "analyse my spending", patterns, a review or advice, start with analysis_context for the period: facts,
+  every transaction with its own reason, and the account notes, already labelled.
 - For "will my money last?" start from forecast_month (the baseline), then adjust it with the user's
   context and explain the difference: e.g. "baseline −25 €; with the food you already have, about +40 €
   (my estimate)".
