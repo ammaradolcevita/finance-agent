@@ -451,7 +451,9 @@ def accounts_overview(date_from: str | None = None, date_to: str | None = None,
     (or one): start balance, money in by source (income categories, transfers from, refunds, gains), money out
     by destination (categories, transfers to, losses), end balance; real income and spending totals (loans
     excluded); and `flows` ready for a money-flow chart. Tell it as a story following the transfers (e.g. hub →
-    spending card → categories). The numbers are self-checked; if `warnings` mention a failed check, say so
+    spending card → categories). Records dated before an account's opening balance are in its `history` block:
+    real spending and income to use like any other, but no balance existed yet (start_eur / end_eur are empty:
+    say "not tracked yet", never 0). The numbers are self-checked; if `warnings` mention a failed check, say so
     and don't present the numbers as correct."""
     with db.tx() as conn:
         return overview_service.accounts_overview(conn, settings().timezone, _now(), date_from, date_to, account)

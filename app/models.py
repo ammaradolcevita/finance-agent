@@ -252,18 +252,30 @@ class FlowLine(BaseModel):
     amount_eur: Decimal
 
 
-class AccountPeriod(BaseModel):
-    account: str
-    unit: str
-    description: str | None = None
-    start_eur: Decimal = Field(description="Balance at the start of the period (EUR accounts); net euros in for coins")
+class HistoryPeriod(BaseModel):
+    """Records dated before the account's opening balance: real purchases and income, but never part of a balance."""
     money_in: list[FlowLine]
     money_out: list[FlowLine]
     total_in_eur: Decimal
     total_out_eur: Decimal
-    end_eur: Decimal
+
+
+class AccountPeriod(BaseModel):
+    account: str
+    unit: str
+    description: str | None = None
+    tracked_from: date | None = Field(None, description="The day of the opening balance; balances exist from here on")
+    start_eur: Decimal | None = Field(None, description="Balance at the start of the period (EUR accounts); net euros "
+                                      "in for coins. None = not tracked yet then: say 'unknown', never 0")
+    money_in: list[FlowLine]
+    money_out: list[FlowLine]
+    total_in_eur: Decimal
+    total_out_eur: Decimal
+    end_eur: Decimal | None = Field(None, description="Balance at the end of the period; None = not tracked yet then")
     start_units: Decimal | None = None
     end_units: Decimal | None = None
+    history: HistoryPeriod | None = Field(None, description="What came in and went out in this period BEFORE "
+                                          "tracked_from. Not included in money_in, money_out or the balances")
 
 
 class Flow(BaseModel):
@@ -460,9 +472,15 @@ class OverviewOut(BaseModel):
     date_to: date
     accounts: list[AccountPeriod]
     flows: list[Flow] = Field(description="Ready for a money-flow (Sankey) chart: source → target, amount")
-    income_eur: Decimal = Field(description="Real income in the period (borrowed money excluded)")
-    spending_eur: Decimal = Field(description="Spending in the period (refunds subtracted, loans excluded)")
+    history_flows: list[Flow] = Field(default_factory=list, description="The same for records dated before an "
+                                      "account's opening balance; draw them as their own chart")
+    income_eur: Decimal = Field(description="Real income in the period, history included (borrowed money excluded)")
+    spending_eur: Decimal = Field(description="Spending in the period, history included (refunds subtracted, loans "
+                                              "excluded)")
+    history_income_eur: Decimal = Field(Decimal("0"), description="The part of income_eur that is history")
+    history_spending_eur: Decimal = Field(Decimal("0"), description="The part of spending_eur that is history")
     checks: list[str] = Field(default_factory=list, description="Self-checks that passed")
+    notes: list[str] = Field(default_factory=list, description="Messages from the app: since when balances are tracked")
     warnings: list[str] = Field(default_factory=list)
 
 

@@ -97,9 +97,56 @@ def test_money_roadmap_follows_the_money_and_checks_itself(world):
     assert ("transfer", "Test Main Bank") in {(f.kind, f.name) for f in card.money_in}
     assert out.income_eur == D("1000")                 # borrowed 300 is not income
     assert out.spending_eur == D("462.50")             # 450 rent + 12.50 groceries; the transfer is not spending
-    assert not out.warnings and len(out.checks) == 2
+    assert not out.warnings and len(out.checks) == 3
+    assert card.history is None and out.history_spending_eur == 0 and not out.history_flows
     assert any(f.source == "Test Main Bank" and f.target == "Test Card" and f.amount_eur == D("500")
                for f in out.flows)
+
+
+def test_a_month_before_the_opening_shows_history_and_no_balance(world):
+    """It used to show 0 in / 0 out next to the real total, and still say that the checks had passed."""
+    conn, now = world                                         # both accounts open on 15 June 2026
+    record(conn, now, T(amount_eur=D("20"), category="Test Groceries Alpha", date="2026-05-10"))
+    record(conn, now, T(type="refund", amount_eur=D("5"), category="Test Groceries Alpha", date="2026-05-12"))
+    record(conn, now, T(type="income", amount_eur=D("30"), category="Test Loans Zeta", account="Test Card",
+                        date="2026-05-13"))                   # borrowed: money in, but not income
+    out = accounts_overview(conn, AMS, now, date_from="2026-05-01", date_to="2026-05-31", account="Test Card")
+    card = out.accounts[0]
+
+    assert card.start_eur is None and card.end_eur is None    # unknown, not 0
+    assert card.tracked_from.isoformat() == "2026-06-15"
+    assert not card.money_in and not card.money_out
+    assert card.history.total_out_eur == D("20") and card.history.total_in_eur == D("35")
+    assert out.spending_eur == out.history_spending_eur == D("15")
+    assert out.income_eur == out.history_income_eur == 0
+    assert not out.flows and any(f.target == "Test Groceries Alpha" for f in out.history_flows)
+    assert out.checks == ["the accounts' income and spending add up to the totals"]     # no balance was checked
+    assert not out.warnings and len(out.notes) == 1
+
+
+def test_the_opening_month_keeps_history_and_tracked_money_apart(world):
+    conn, now = world
+    record(conn, now, T(amount_eur=D("8"), category="Test Groceries Alpha", date="2026-06-10"))    # history
+    record(conn, now, T(amount_eur=D("3"), category="Test Groceries Alpha"))                       # tracked
+    out = accounts_overview(conn, AMS, now, date_from="2026-06-01", account="Test Card")
+    card = out.accounts[0]
+
+    assert card.start_eur is None and card.end_eur == D("147")          # opening 150 − 3; the 8 changes nothing
+    assert card.total_in_eur == D("150") and card.total_out_eur == D("3")
+    assert card.history.total_out_eur == D("8") and card.history.total_in_eur == 0
+    assert out.spending_eur == D("11") and out.history_spending_eur == D("8")
+    assert not out.warnings and len(out.checks) == 3
+
+
+def test_after_the_opening_the_start_balance_is_known(world):
+    conn, now = world
+    record(conn, now, T(amount_eur=D("8"), category="Test Groceries Alpha", date="2026-05-10"))    # history
+    later = now + timedelta(days=3)
+    record(conn, later, T(amount_eur=D("4"), category="Test Groceries Alpha"))
+    out = accounts_overview(conn, AMS, later, date_from="2026-06-16", account="Test Card")
+    card = out.accounts[0]
+    assert card.start_eur == D("150") and card.end_eur == D("146")
+    assert card.history is None and not out.notes and not out.warnings
 
 
 def test_one_account_only(world):
