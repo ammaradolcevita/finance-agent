@@ -74,3 +74,11 @@ def test_every_account_is_searched_and_work_costs_are_not_spending(shop):
     out = search(conn, AMS, now, category="Test Rent Omega")
     assert ids(out) == [D("50")] and out.spent == 0
     assert (out.transactions[0].own_amount, out.transactions[0].own_currency) == (D("50"), "EUR")
+
+
+def test_type_and_category_work_together(shop):
+    conn, now = shop
+    record(conn, now, T(type="refund", amount_eur=D("2"), category="Test Groceries Alpha", merchant="Oat Corner", date="2026-06-12"))
+    only = lambda type_: ids(search(conn, AMS, now, category="Test Groceries Alpha", type_=type_))  # noqa: E731
+    assert only("expense") == [D("9"), D("7")] and only("refund") == [D("2")]
+    assert len(only(None)) == 3

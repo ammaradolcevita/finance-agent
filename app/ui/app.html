@@ -244,6 +244,11 @@ svg.bars rect.hit { fill: transparent; cursor: pointer; }
 #app > .top + .s-filters { margin-top: 2px; }
 .s-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 .tap.on { background: var(--text); color: var(--bg); } .tap.on i { color: inherit; }
+.wp-types { margin-bottom: 12px; } .wp-types button { padding: 0 4px; }
+.wp-list { overflow: hidden; } .wp-list > * + * { border-top: 1px solid var(--line); }
+.wp-group { display: flex; } .wp-group .list-btn { flex: 1; min-width: 0; }
+.wp-fold { flex: none; min-width: 64px; color: var(--muted); font-size: 14px; }
+.wp-kid { padding-left: 40px; background: var(--surface-2); }
 .s-hint { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0 8px; text-align: left; border-bottom: 1px solid var(--line); }
 .s-hint small { color: var(--muted); font-size: 13px; }
 #s-list { transition: opacity .15s; } #s-list.busy { opacity: .45; }
@@ -993,7 +998,7 @@ function renderScreen() {
   const s = S.screen;
   const r = { accounts: renderAccounts, period: renderPeriod, search: renderSearch, ask: renderAsk, form: renderForm,
               detail: renderDetail, "acct-form": renderAcctForm, confirm: renderConfirm, plan: renderPlan,
-              "group-form": renderGroupForm, cats: renderCats, "cat-form": renderCatForm, "cat-pick": renderCatPick, calendar: renderCalendar, "plan-form": renderPlanForm, "plan-pay": renderPlanPay,
+              "group-form": renderGroupForm, cats: renderCats, "cat-form": renderCatForm, "cat-pick": renderCatPick, "what-pick": renderWhatPick, calendar: renderCalendar, "plan-form": renderPlanForm, "plan-pay": renderPlanPay,
               "goal-form": renderGoalForm, "coin-form": renderCoinForm, notes: renderNotes, note: renderNote }[s.kind];
   return `<div>${r(s)}</div>`;
 }
@@ -1003,7 +1008,7 @@ function bindScreen() {
   qa('[data-act="back"]').forEach(b => b.onclick = () => { S.screen = s.back || null; render(); });
   ({ accounts: bindAccounts, period: bindPeriod, search: bindSearch, ask: bindAsk, form: bindForm, detail: bindDetail,
      "acct-form": bindAcctForm, confirm: bindConfirm, plan: bindPlan, "group-form": bindGroupForm, cats: bindCats,
-     "cat-form": bindCatForm, "cat-pick": bindCatPick, calendar: bindCalendar, "plan-form": bindPlanForm, "plan-pay": bindPlanPay,
+     "cat-form": bindCatForm, "cat-pick": bindCatPick, "what-pick": bindWhatPick, calendar: bindCalendar, "plan-form": bindPlanForm, "plan-pay": bindPlanPay,
      "goal-form": bindGoalForm, "coin-form": bindCoinForm, notes: bindNotes, note: bindNote })[s.kind](s);
   if (!s.focused) {
     const f = q("[autofocus]");
@@ -1899,11 +1904,17 @@ function bindPeriod() {
 
 /* search: every record; three filters (white ovals) and suggestions of what really exists while you type */
 const PERIODS = [["all", "All time"], ["month", "This month"], ["prev", "Last month"], ["year", "This year"], ["custom", "Choose dates"]];
-const TYPES = { expense: "Expenses", income: "Income", transfer: "Transfers", refund: "Refunds" };   // same list as the categories: one filter for "what"
+const TYPES = { expense: "Expenses", income: "Income", transfer: "Transfers", refund: "Refunds" };
 let searchTimer, searchSeq = 0;
 function openSearch(filters = {}) {
   open({ kind: "search", text: "", account: "", category: "", type: "", preset: "all", from: "", to: "", limit: 60, results: null, picked: null, ...filters });
   runSearch(); if (!filters.category) q("#q").focus();
+}
+/* the third oval says what is chosen; the type is added only when the category alone doesn't tell it ("Loans · Income") */
+function whatLabel(s) {
+  if (!s.category) return TYPES[s.type] || "Category";
+  const c = S.data.categories.find(x => x.name === s.category), usual = c && c.side !== "both" && (c.side || "expense") === s.type;
+  return s.category + (s.type && !usual ? ` · ${TYPES[s.type]}` : "");
 }
 const hasFilters = (s) => !!(s.account || s.category || s.type || s.preset !== "all");
 function searchFilters(s) {
@@ -1912,7 +1923,7 @@ function searchFilters(s) {
   return `<div class="s-filters">
     ${oval("s-acct", "Account", s.account || "All accounts", s.account, `<option value="">All accounts</option>` + S.data.accounts.map(a => `<option value="${esc(a.name)}" ${a.name === s.account ? "selected" : ""}>${esc(a.name)}</option>`).join(""))}
     ${oval("s-when", "Period", PERIODS.find(([k]) => k === s.preset)[1], s.preset !== "all", PERIODS.map(([k, l]) => `<option value="${k}" ${k === s.preset ? "selected" : ""}>${l}</option>`).join(""))}
-    ${oval("s-cat", "Category or type", s.category || TYPES[s.type] || "Category", s.category || s.type, `<option value="">All categories</option><optgroup label="Type">${Object.entries(TYPES).map(([k, l]) => `<option value="type:${k}" ${k === s.type ? "selected" : ""}>${l}</option>`).join("")}</optgroup>` + catOptions(s.category, "").replace(/<option value=""[^>]*><\/option>/, ""))}</div>
+    <button class="tap ${s.category || s.type ? "on" : ""}" id="s-cat" aria-label="Type and category">${esc(whatLabel(s))}<i>▾</i></button></div>
   ${s.preset === "custom" ? `<div class="s-filters s-dates">${date("s-from", "From", s.from)}<span class="muted">to</span>${date("s-to", "To", s.to)}</div>` : ""}`;
 }
 /* the typed part in bold; the names come from the server, "ё" = "е" */
@@ -1966,7 +1977,7 @@ function bindSearch(s) {
   i.oninput = () => { s.text = i.value; s.picked = null; s.limit = 60; clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 220); };
   i.onkeydown = (e) => { if (e.key === "Enter") { s.picked = s.text; q("#s-hints").innerHTML = ""; i.blur(); } };
   q("#s-acct").onchange = (e) => { s.account = e.target.value; again(); };
-  q("#s-cat").onchange = (e) => { const v = e.target.value, type = v.startsWith("type:"); s.type = type ? v.slice(5) : ""; s.category = type ? "" : v; again(); };
+  q("#s-cat").onclick = () => { clearTimeout(searchTimer); openWhatPick(s); };
   q("#s-when").onchange = (e) => {
     if (e.target.value === "custom" && s.preset !== "custom") [s.from, s.to] = presetRange(s.preset === "all" ? "month" : s.preset);
     s.preset = e.target.value; again();
@@ -1983,6 +1994,36 @@ function bindSearch(s) {
     if (e.target.closest("#s-clear")) { s.account = s.category = s.type = ""; s.preset = "all"; again(); }
     if (e.target.closest("#s-more")) { s.limit += 100; runSearch(); }
   };
+}
+
+/* what to search for: first the type, then only the categories of that type; groups are folded */
+function openWhatPick(s) {
+  const c = S.data.categories.find(x => x.name === s.category);
+  const type = s.type || (c && c.side === "income" ? "income" : "expense");
+  S.screen = { kind: "what-pick", back: s, type, opened: new Set(c && c.parent ? [c.parent] : []) };
+  render();
+}
+function renderWhatPick(s) {
+  const cur = s.back, t = s.type, name = TYPES[t].toLowerCase();
+  const cats = t === "transfer" ? [] : S.data.categories.filter(c => fits(c, sideOf(t)));
+  const tops = cats.filter(c => !c.parent || !cats.some(p => p.name === c.parent));
+  const check = (on) => `<span class="r">${on ? `<span class="check">✓</span>` : ""}</span>`;
+  const chosen = (n) => cur.category === n && (!cur.type || cur.type === t);
+  const row = (c, kid) => `<button class="list-btn ${kid ? "wp-kid" : ""}" data-wp="${esc(c.name)}">${icon(c.name, null, 30)}<span class="mid"><div class="title" style="font-weight:${kid ? 500 : 600}">${esc(c.name)}</div></span>${check(chosen(c.name))}</button>`;
+  const group = (c, kids) => { const o = s.opened.has(c.name);
+    return `<div class="wp-group">${row(c)}<button class="wp-fold" data-wp-fold="${esc(c.name)}" aria-expanded="${o}" aria-label="${o ? "Hide" : "Show"} what is inside ${esc(c.name)}">${kids.length} ${o ? "▴" : "▾"}</button></div>${o ? kids.map(k => row(k, true)).join("") : ""}`; };
+  return sheetTop("Show", true) + `
+  <div class="seg wp-types">${Object.entries(TYPES).map(([k, l]) => `<button data-wp-type="${k}" aria-pressed="${k === t}" class="${k === t ? "on" : ""}">${l}</button>`).join("")}</div>
+  <div class="card wp-list"><button class="list-btn" data-wp=""><span class="mid"><div class="title">All ${name}</div></span>${check(!cur.category && cur.type === t)}</button>
+    ${tops.map(c => { const kids = cats.filter(k => k.parent === c.name); return kids.length ? group(c, kids) : row(c); }).join("")}</div>
+  ${cur.category || cur.type ? `<button class="more" id="wp-any">Show every type and category</button>` : ""}`;
+}
+function bindWhatPick(s) {
+  const pick = (type, category) => { const b = s.back; b.type = type; b.category = category; b.limit = 60; S.screen = b; render(); runSearch(); };
+  qa("[data-wp-type]").forEach(b => b.onclick = () => { s.type = b.dataset.wpType; render(); });
+  qa("[data-wp-fold]").forEach(b => b.onclick = () => { const n = b.dataset.wpFold; s.opened.has(n) ? s.opened.delete(n) : s.opened.add(n); render(); });
+  qa("[data-wp]").forEach(b => b.onclick = () => pick(s.type, b.dataset.wp));
+  if (q("#wp-any")) q("#wp-any").onclick = () => pick("", "");
 }
 
 /* ask Claude: ready-made questions that go into the chat */

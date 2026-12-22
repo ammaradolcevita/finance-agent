@@ -102,3 +102,12 @@ def test_add_form_is_short_and_sends_products():
     save = html.split("async function saveNew(s)")[1].split("async function commit")[0]
     assert "parseProducts(v.products)" in save and "name_raw: p.name" in save
     assert "${v.products}" not in html and "${v.context}" not in html      # typed text always goes through esc()
+
+
+def test_search_filter_shows_the_type_first_then_its_categories():
+    html = server.APP_HTML
+    screen = html.split("function renderWhatPick(s)")[1].split("/* ask Claude")[0]
+    assert "data-wp-type" in screen and "fits(c, sideOf(t))" in screen     # only categories of the chosen type
+    assert '<select id="s-cat"' not in html and 'optgroup label="Type"' not in html      # the old mixed menu is gone
+    search = html.split("async function runSearch()")[1].split("function bindSearch")[0]
+    assert "args.category = s.category" in search and "args.type = s.type" in search     # both are sent together
