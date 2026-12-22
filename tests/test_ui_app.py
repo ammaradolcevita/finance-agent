@@ -90,3 +90,15 @@ def test_open_app_tells_claude_where_the_app_starts(monkeypatch):
     assert "main everyday account, its report" in server.open_app(view="report").message
     html = (Path(server.__file__).parent / "ui" / "app.html").read_text(encoding="utf-8")
     assert 'const openMain = view === "transactions" || view === "report"' in html     # only these open the main account
+
+
+def test_add_form_is_short_and_sends_products():
+    html = server.APP_HTML
+    form = html.split("function renderForm(s)")[1].split("function readForm")[0]
+    for gone in ("f-merchant", "f-tags", "f-time", "f-more"):
+        assert gone not in form, gone
+    for here in ("f-account", "f-date", "f-cat-open", "f-products", "f-context"):
+        assert here in form, here
+    save = html.split("async function saveNew(s)")[1].split("async function commit")[0]
+    assert "parseProducts(v.products)" in save and "name_raw: p.name" in save
+    assert "${v.products}" not in html and "${v.context}" not in html      # typed text always goes through esc()

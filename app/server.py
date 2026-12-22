@@ -139,7 +139,8 @@ def open_app(view: Literal["overview", "transactions", "report", "accounts", "ad
              "calendar": "the calendar of spending per day"}[view]
     return OpenAppOut(view=view, date_from=start, date_to=end, message=(
         f"The app is open in the chat on {first}. From there the user opens any account by tapping it. Main "
-        "account: Home (records by day), Plans, Goals, Insights. Savings and other accounts: Home, Insights. "
+        "account: Home (records by day), Plans, Goals, Insights. Savings: one screen with the balance over time and "
+        "every record. Other accounts: Home, Insights. "
         "Work account: profit and its goals. Coin accounts: value at today's price, gain against what was "
         "put in, a chart (all time or custom dates) and every purchase. Every account also has Notes. "
         "You don't see what the user does or looks at in the app; ask them, and before talking about numbers "
