@@ -442,6 +442,10 @@ def preview_transactions(conn: psycopg.Connection, transactions: list[Transactio
         _valid_uuid(replaces_draft_id)
         conn.execute("UPDATE drafts SET cancelled_at = now() WHERE id = %s AND saved_at IS NULL",
                      (replaces_draft_id,))
+    # A draft that can't be saved any more keeps no copy of what was typed. (35, not 30 minutes: never empty one
+    # that is being saved in its last seconds.)
+    conn.execute("UPDATE drafts SET payload = '{}' WHERE payload <> '{}' AND (saved_at IS NOT NULL "
+                 "OR cancelled_at IS NOT NULL OR created_at < now() - interval '35 minutes')")
     draft_id = str(uuid.uuid4())
     conn.execute("INSERT INTO drafts (id, payload) VALUES (%s, %s)",
                  (draft_id, Jsonb({"transactions": payloads})))
@@ -533,7 +537,8 @@ def save_draft(conn: psycopg.Connection, draft_id: str) -> SaveOut:
                  i["price_eur"], i["discount_eur"] or 0, i.get("origin", "receipt")))
         ids.append(tid)
 
-    conn.execute("UPDATE drafts SET saved_at = now(), saved_ids = %s WHERE id = %s", (ids, draft_id))
+    # Saved: the copy goes, the ids stay (they stop a second save of the same draft).
+    conn.execute("UPDATE drafts SET saved_at = now(), saved_ids = %s, payload = '{}' WHERE id = %s", (ids, draft_id))
     return SaveOut(status="saved", transaction_ids=ids)
 
 
