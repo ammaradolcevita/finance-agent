@@ -697,7 +697,8 @@ function render() {
   const at = typing && typing.id ? { id: typing.id, from: typing.selectionStart, to: typing.selectionEnd } : null;
   $app.innerHTML = S.screen ? renderScreen() : renderMain();
   if (S.toast) {
-    $app.insertAdjacentHTML("beforeend", `<div class="toast fade"><span>${esc(S.toast.text)}</span>${S.toast.undo ? '<button id="undo">Undo</button>' : ""}</div>`);
+    $app.insertAdjacentHTML("beforeend", `<div class="toast ${S.toast.shown ? "" : "fade"}"><span>${esc(S.toast.text)}</span>${S.toast.undo ? '<button id="undo">Undo</button>' : ""}</div>`);
+    S.toast.shown = true;
     const u = q("#undo"); if (u) u.onclick = () => { const f = S.toast.undo; S.toast = null; f(); };
   }
   $app.onclick = null;
@@ -2359,33 +2360,34 @@ function renderDetail(s) {
     ${t.type !== "revaluation" ? `<button class="btn ghost" id="d-edit">Edit</button>` : ""}
     <button class="btn danger" id="d-del" ${t.type === "revaluation" ? 'style="grid-column:1/-1"' : ""} ${s.busy ? "disabled" : ""}>Delete</button>
   </div>
-  ${s.confirmDelete ? `<div class="ask-over ${window.innerHeight > 800 ? "tall" : ""}" id="d-over"><div class="ask-box fade" role="alertdialog" aria-modal="true" aria-labelledby="d-ask" aria-describedby="d-why">
+  ${s.confirmDelete ? `<div class="ask-over ${window.innerHeight > 800 ? "tall" : ""}" id="d-over"><div class="ask-box ${s.askShown ? "" : "fade"}" role="alertdialog" aria-modal="true" aria-labelledby="d-ask" aria-describedby="d-why">
     <b id="d-ask">Are you sure you want to delete this?</b>
     <p id="d-why">${t.type === "opening" ? `This is the starting balance of ${esc(t.account)}: its balance changes by ${esc(money(t.amount_eur, t.sign))}. ` : ""}You can restore it for 7 days.</p>
-    <div class="btns two"><button class="btn ghost" id="d-keep" ${s.busy ? "disabled" : ""}>Cancel</button><button class="btn danger" id="d-yes" ${s.busy ? "disabled" : ""}>Delete</button></div></div></div>` : ""}
+    <div class="btns two"><button class="btn ghost" id="d-keep">Cancel</button><button class="btn danger" id="d-yes">Delete</button></div></div></div>` : ""}
 `;
 }
 function bindDetail(s) {
   const e = q("#d-edit"); if (e) e.onclick = () => openForm(s.t);
   q("#d-del").onclick = () => { s.confirmDelete = true; s.error = null; render(); q("#d-keep").focus(); };
   if (!s.confirmDelete) return;
-  const cancel = () => { if (!s.busy) { s.confirmDelete = false; render(); } };
+  s.askShown = true;
+  const cancel = () => { s.confirmDelete = s.askShown = false; render(); };
   q("#d-keep").onclick = cancel;
   q("#d-over").onclick = (ev) => { if (ev.target.id === "d-over") cancel(); };
   q("#d-over").onkeydown = (ev) => { if (ev.key === "Escape") cancel(); };
   q("#d-yes").onclick = async () => {
-    s.busy = true; render();
-    const args = { transaction_id: s.t.id };
+    // Close at once and take the row off the list; the server answers in the background (a second on a slow line).
+    const id = s.t.id, d = S.data, before = d && d.transactions, args = { transaction_id: id };
     if (s.t.type === "opening") args.confirm_opening = true;
-    try {
-      await callTool("app_delete", args);
-      const id = s.t.id; S.screen = null;
-      toast("Deleted", async () => {
-        try { await callTool("void_transaction", { transaction_id: id, undo: true }); toast("Restored"); refresh(); }
-        catch (err) { toast("Couldn't restore: " + err.message); }
-      });
-      refresh();
-    } catch (err) { s.busy = false; s.confirmDelete = false; s.error = err.message; render(); }
+    if (d) d.transactions = before.filter(t => t.id !== id);
+    S.screen = null; render();
+    try { await callTool("app_delete", args); }
+    catch (err) { if (d) d.transactions = before; toast("Couldn't delete: " + err.message); return refresh(); }
+    toast("Deleted", async () => {
+      try { await callTool("void_transaction", { transaction_id: id, undo: true }); toast("Restored"); refresh(); }
+      catch (err) { toast("Couldn't restore: " + err.message); }
+    });
+    refresh();
   };
 }
 
