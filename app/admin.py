@@ -196,6 +196,8 @@ def create_roles() -> None:
         for view in READER_VIEWS:
             run("GRANT SELECT ON {v} TO {app}", v=sql.Identifier(view))
         run("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {app}")
+        run("REVOKE ALL ON FUNCTION purge_trash() FROM PUBLIC, {reader}")
+        run("GRANT EXECUTE ON FUNCTION purge_trash() TO {app}")        # the only way to erase: 7 days in the trash
         run("ALTER ROLE {app} SET statement_timeout = '10s'")
 
         # finance_reader: views only (old broad grants removed)
@@ -285,6 +287,7 @@ def check() -> int:
         results.append(("finance_app can read", True))
         for label, statement in {
             "DELETE": "DELETE FROM drafts WHERE false",
+            "DELETE of records": "DELETE FROM transactions WHERE false",
             "TRUNCATE": "TRUNCATE drafts",
             "change the history": "UPDATE change_log SET action = action WHERE false",
             "CREATE TABLE": "CREATE TABLE should_fail (id int)",
@@ -305,6 +308,7 @@ def check() -> int:
             "INSERT": "INSERT INTO categories (name) VALUES ('should-fail')",
             "UPDATE": "UPDATE categories SET is_active = FALSE",
             "DELETE": "DELETE FROM transactions",
+            "emptying the trash": "SELECT purge_trash()",
             "CREATE TABLE": "CREATE TABLE should_fail (id int)",
         }.items():
             results.append((f"finance_reader {label} is blocked by permissions", _blocked(conn, statement)))

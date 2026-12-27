@@ -119,7 +119,9 @@ FIXING THINGS
   currency, category, account, date, merchant, context, tags).
 - A product or its price in a saved record can't be edited: offer to void the record and record it again with the right
   products. Show both steps, one yes.
-- Cancel = void_transaction with a short reason; undo=true brings it back. Nothing is ever deleted.
+- Cancel = void_transaction with a short reason; undo=true brings it back. You can't erase a record.
+- A record the user deletes with the app's own button goes to Recently deleted (app: Accounts). It can be restored for
+  7 days, then it is erased for good. To get rid of a record completely, the user deletes it there.
 - The bank shows less than the app: look for a forgotten purchase first. If nothing is found, offer to record the difference
   as unrecorded money. The bank shows more: ask what came in.
 - Categories: update_category (rename, move, describe, archive), merge_categories (moves all records; there is no undo

@@ -32,14 +32,14 @@ sys.path.insert(0, str(REPO))
 
 from app import db  # noqa: E402
 
-PORT = 8765
+PORT = int(os.environ.get("PORT", "8765"))   # another free port can be given when 8765 is busy
 LOCAL_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 # Only the tools the app page uses; anything else is refused (least privilege, even on the laptop).
 PAGE_TOOLS = {"open_app", "app_dashboard", "app_transaction", "preview_transactions", "save_draft", "update_transaction",
               "void_transaction", "add_account", "update_account", "add_category", "update_category",
               "app_work", "app_investment", "app_savings", "app_search", "list_planned_payments", "save_planned_payment",
               "mark_planned_payment_paid", "list_goals", "save_goal", "mark_goal_day", "repeat_goals",
-              "list_notes", "save_note"}
+              "list_notes", "save_note", "app_delete", "app_trash"}
 
 
 def _host(url: str | None) -> str | None:

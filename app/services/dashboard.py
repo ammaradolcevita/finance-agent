@@ -35,6 +35,8 @@ MAX_LIMIT = 1000
 MONTH_BUCKET_AFTER_DAYS = 62
 QUICK_COUNT = 8
 QUICK_WINDOW_DAYS = 60
+# Deleted in the app and not erased yet (records t). The same 7 days as purge_trash() in migration 009.
+IN_TRASH = "t.status = 'void' AND t.trashed_at > now() - interval '7 days' "
 
 
 def period(date_from: str | None, date_to: str | None, today: date) -> tuple[date, date]:
@@ -205,6 +207,12 @@ def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, lim
           text: str | None = None, category_id: int | None = None, everything: bool = False,
           type_: str | None = None) -> tuple[list[TxRow], bool]:
     where, params = row_filter(start, end, acc, text, category_id, everything, type_)
+    return select_rows(conn, where, params, acc, limit)
+
+
+def select_rows(conn: psycopg.Connection, where: str, params: dict, acc: int | None, limit: int,
+                order: str = "t.occurred_at DESC, t.id DESC") -> tuple[list[TxRow], bool]:
+    """The list rows for a condition. `where` and `order` are fixed pieces of SQL from our code; data goes in params."""
     rows = conn.execute(
         "SELECT t.id, t.occurred_at, t.occurred_at::date, t.type, "
         "       CASE WHEN %(acc)s::int IS NULL THEN t.amount_eur WHEN t.to_account_id = %(acc)s THEN t.to_amount "
@@ -217,7 +225,7 @@ def _rows(conn: psycopg.Connection, start: date, end: date, acc: int | None, lim
         "LEFT JOIN accounts ta ON ta.id = t.to_account_id LEFT JOIN categories c ON c.id = t.category_id "
         "LEFT JOIN categories p ON p.id = c.parent_id "
         f"WHERE {where}"
-        "ORDER BY t.occurred_at DESC, t.id DESC LIMIT %(limit)s", {**params, "limit": limit + 1}).fetchall()
+        f"ORDER BY {order} LIMIT %(limit)s", {**params, "acc": acc, "limit": limit + 1}).fetchall()
     out = []
     for r in rows[:limit]:
         (tid, when, day, type_, amount, from_acc, to_acc, account, to_account, category, parent, kind,
@@ -415,6 +423,7 @@ def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: 
         income_groups=_groups(conn, "v_income", start, end, prev, acc),
         transactions=transactions, has_more=has_more, quick_categories=_quick(conn, today),
         accounts=accounts, account_groups=folders, total_eur=total, total_complete=complete, notes=notes,
+        trash_count=conn.execute(f"SELECT count(*) FROM transactions t WHERE {IN_TRASH}").fetchone()[0],
         notes_count=notes_service.count_notes(conn, acc) if acc is not None else 0,
         currency=next((a.currency for a in accounts if a.id == acc), "EUR") if acc is not None else "EUR",
         categories=build_context(fetch_categories(conn), tz, now).categories,

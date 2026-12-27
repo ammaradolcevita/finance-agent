@@ -450,6 +450,14 @@ class TxRow(BaseModel):
     own_currency: str | None = Field(None, description="Currency of the account the record belongs to")
 
 
+class TrashRow(TxRow):
+    days_left: int = Field(description="Days until it is erased for good (1 = the last day)")
+
+
+class TrashOut(BaseModel):
+    transactions: list[TrashRow] = Field(description="Deleted in the app, can still be restored; last deleted first")
+
+
 class SearchSuggestion(BaseModel):
     kind: Literal["product", "place", "category"]
     name: str
@@ -501,6 +509,7 @@ class DashboardOut(BaseModel):
     notes_count: int = Field(0, description="All notes of the chosen account, any date")
     notes: list["NoteOut"] = Field(default_factory=list, description="The account's notes overlapping the period "
                                                                       "(or matching the search text)")
+    trash_count: int = Field(0, description="Records in Recently deleted (they can still be restored)")
     total_complete: bool = Field(True, description="False when a coin price or a USD rate was missing (≈ total)")
     currency: str = Field("EUR", description="Money fields of this answer: the chosen account's currency, else EUR")
     categories: list[CategoryOut]

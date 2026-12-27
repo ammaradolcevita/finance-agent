@@ -23,7 +23,7 @@ def test_open_app_points_claude_at_the_page():
     assert "visibility" not in meta["ui"]          # Claude may call it
 
 
-@pytest.mark.parametrize("name", ["app_dashboard", "app_transaction"])
+@pytest.mark.parametrize("name", ["app_dashboard", "app_transaction", "app_delete", "app_trash"])
 def test_page_tools_are_for_the_page_only(name):
     ui = _tools()[name].meta["ui"]
     assert ui["resourceUri"] == server.APP_URI and ui["visibility"] == ["app"]
@@ -53,6 +53,18 @@ def test_page_saves_only_through_preview_and_a_save_tap():
     html = server.APP_HTML
     assert 'callTool("preview_transactions"' in html and 'callTool("save_draft"' in html
     assert html.index('callTool("preview_transactions"') < html.index('callTool("save_draft"')
+
+
+def test_delete_in_the_app_goes_to_recently_deleted():
+    html = server.APP_HTML
+    assert 'callTool("app_delete", args)' in html
+    delete = html.split("function bindDetail(s)")[1].split("/* account form")[0]
+    assert delete.index("if (!s.confirmDelete) return") < delete.index('q("#d-yes").onclick') < delete.index('callTool("app_delete"')      # it always asks first
+    menu = html.split("function renderAccounts()")[1].split("/* group form")[0]
+    assert 'id="open-trash"' in menu and "openTrash(S.screen)" in menu
+    screen = html.split("/* recently deleted")[1].split("/* group form")[0]
+    assert "days_left" in screen and "undo: true" in screen
+    assert "${v.title}" not in screen and "${v.sub}" not in screen      # user text always goes through esc()
 
 
 def test_period_defaults_to_this_month_and_stops_today():

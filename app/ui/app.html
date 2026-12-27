@@ -258,9 +258,16 @@ svg.bars rect.hit { fill: transparent; cursor: pointer; }
 .search-box input { flex: 1; border: 0; outline: 0; background: transparent; min-width: 0; }
 .skel { background: var(--surface-2); border-radius: 12px; animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 0%,100% { opacity: .5; } 50% { opacity: 1; } }
-.toast { position: sticky; bottom: 8px; margin-top: 12px; background: var(--hero-bg); color: var(--hero-text); border-radius: 14px;
+/* on top of the page: in the chat the page is as tall as its content, so the bottom can be far away */
+.toast { position: fixed; top: calc(8px + var(--safe-top, 0px)); left: 14px; right: 14px; max-width: 692px; margin: 0 auto; background: var(--hero-bg); color: var(--hero-text); border-radius: 14px;
          padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
          font-weight: 600; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.2); z-index: 2; }
+/* a question on top of the screen */
+.ask-over { position: fixed; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(30,24,18,.45); }
+.ask-over.tall { align-items: flex-end; }   /* a long page in the chat: stay near the button that was tapped */
+.ask-box { width: 100%; max-width: 320px; background: var(--surface); border-radius: 20px; padding: 20px 16px 16px; text-align: center; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+.ask-box b { font-size: 17px; } .ask-box p { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+.ask-box .btn.ghost { background: var(--surface-2); box-shadow: none; }
 .toast button { color: var(--accent); font-weight: 700; }
 .note { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 12px; }
 .folder { display: flex; align-items: center; gap: 10px; padding: 12px 14px; width: 100%; text-align: left; background: var(--surface-2); }
@@ -615,6 +622,7 @@ const SVG = {
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11.2L12 4l8.5 7.2M5.8 9.6V20h12.4V9.6M10 20v-5.5h4V20"/></svg>',
   note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l5 5v13H6zM14 3v5h5M9.5 13h6M9.5 17h4"/></svg>',
   tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3.5 4.5v7.2l8.6 8.6a1.6 1.6 0 0 0 2.3 0l5.9-5.9a1.6 1.6 0 0 0 0-2.3l-8.6-8.6H4.5a1 1 0 0 0-1 1z"/><circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 10.5v5.5M14 10.5v5.5"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
   spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -673,7 +681,7 @@ function toast(text, undo) {
     S.toast = null;
     const el = q(".toast");
     if (S.screen && S.screen.kind === "form") { if (el) el.remove(); } else render();      // never redraw while typing
-  }, 6000);
+  }, 2000);
 }
 
 /* ============================================================================
@@ -1001,7 +1009,7 @@ function renderScreen() {
   const r = { accounts: renderAccounts, period: renderPeriod, search: renderSearch, ask: renderAsk, form: renderForm,
               detail: renderDetail, "acct-form": renderAcctForm, confirm: renderConfirm, plan: renderPlan,
               "group-form": renderGroupForm, cats: renderCats, "cat-form": renderCatForm, "cat-pick": renderCatPick, "what-pick": renderWhatPick, calendar: renderCalendar, "plan-form": renderPlanForm, "plan-pay": renderPlanPay,
-              "goal-form": renderGoalForm, "coin-form": renderCoinForm, notes: renderNotes, note: renderNote }[s.kind];
+              "goal-form": renderGoalForm, "coin-form": renderCoinForm, notes: renderNotes, note: renderNote, trash: renderTrash }[s.kind];
   return `<div>${r(s)}</div>`;
 }
 function bindScreen() {
@@ -1011,7 +1019,7 @@ function bindScreen() {
   ({ accounts: bindAccounts, period: bindPeriod, search: bindSearch, ask: bindAsk, form: bindForm, detail: bindDetail,
      "acct-form": bindAcctForm, confirm: bindConfirm, plan: bindPlan, "group-form": bindGroupForm, cats: bindCats,
      "cat-form": bindCatForm, "cat-pick": bindCatPick, "what-pick": bindWhatPick, calendar: bindCalendar, "plan-form": bindPlanForm, "plan-pay": bindPlanPay,
-     "goal-form": bindGoalForm, "coin-form": bindCoinForm, notes: bindNotes, note: bindNote })[s.kind](s);
+     "goal-form": bindGoalForm, "coin-form": bindCoinForm, notes: bindNotes, note: bindNote, trash: bindTrash })[s.kind](s);
   if (!s.focused) {
     const f = q("[autofocus]");
     if (f) { f.focus(); s.focused = true; }
@@ -1057,14 +1065,47 @@ function renderAccounts() {
   <div class="card" style="overflow:hidden">${acctList(d)}</div>
   <div class="btns two"><button class="btn ghost" id="new-acct">＋ Account</button><button class="btn ghost" id="new-group">＋ Group</button></div>
   <button class="home-line" id="open-cats" style="margin:12px 0 0"><span class="ic home-ic">${SVG.tag}</span>
-    <span class="mid"><div class="title">Categories</div><div class="sub">See all, rename, add new</div></span><span class="r muted">${d.categories.length}</span><span class="go">›</span></button>`;
+    <span class="mid"><div class="title">Categories</div><div class="sub">See all, rename, add new</div></span><span class="r muted">${d.categories.length}</span><span class="go">›</span></button>
+  <button class="home-line" id="open-trash" style="margin:12px 0 0"><span class="ic home-ic">${SVG.trash}</span>
+    <span class="mid"><div class="title">Recently deleted</div><div class="sub">Kept for 7 days</div></span><span class="r muted">${d.trash_count}</span><span class="go">›</span></button>`;
 }
 function bindAccounts() {
   bindAcctList();
   q("#open-cats").onclick = () => openCats(S.screen);
+  q("#open-trash").onclick = () => openTrash(S.screen);
   q("#new-acct").onclick = () => openAcctForm();
   q("#new-group").onclick = () => openGroupForm();
   q("#acct-edit-mode").onclick = () => { S.acctEdit = !S.acctEdit; render(); };
+}
+
+/* recently deleted: what I deleted here in the last 7 days; after that the database erases it */
+async function openTrash(back) {
+  const s = { kind: "trash", list: null, back }; open(s); await loadTrash(s);
+}
+async function loadTrash(s) {
+  try { s.list = (await callTool("app_trash")).transactions; } catch (e) { s.error = e.message; }
+  if (S.screen === s) render();
+}
+function trashRow(t, busy) {
+  const v = rowView(t);
+  return `<div class="row">${icon(t.category, v.kind, 0, t.merchant)}
+    <span class="mid"><div class="title">${esc(v.title)}</div><div class="sub">${esc([v.sub, dayLabel(t.day)].filter(Boolean).join(" · "))}</div>
+      <div class="sub"${t.days_left === 1 ? ' style="color:var(--danger)"' : ""}>${t.days_left === 1 ? "Last day" : `${t.days_left} days left`}</div></span>
+    <span style="text-align:right"><span class="amt ${v.stack ? "stack" : t.tone}">${v.amount}</span><br><button class="link" style="padding:8px 0 4px" data-restore="${t.id}" ${busy ? "disabled" : ""}>Restore</button></span></div>`;
+}
+function renderTrash(s) {
+  return sheetTop("Recently deleted", true) + (s.error ? `<div class="msg err">${esc(s.error)}</div>` : "")
+    + (!s.list ? (s.error ? "" : xWait()) : s.list.length
+      ? `<div class="label">Not counted anywhere. Erased for good after 7 days.</div><div class="card rows">${s.list.map(t => trashRow(t, s.busy)).join("")}</div>`
+      : `<div class="empty"><b>Nothing here</b><p>What you delete in the app stays here for 7 days.</p></div>`);
+}
+function bindTrash(s) {
+  qa("[data-restore]").forEach(b => b.onclick = async () => {
+    s.busy = true; s.error = null; render();
+    try { await callTool("void_transaction", { transaction_id: +b.dataset.restore, undo: true }); toast("Restored"); refresh(); }
+    catch (e) { s.error = e.message; }
+    s.busy = false; await loadTrash(s);
+  });
 }
 
 /* group form: name + which accounts are in it */
@@ -2256,7 +2297,7 @@ async function commit(draftId, v) {
   refresh();
 }
 async function undo(id) {
-  try { await callTool("void_transaction", { transaction_id: id, reason: "undone in the app" }); toast("Undone"); refresh(); }
+  try { await callTool("app_delete", { transaction_id: id }); toast("Undone"); refresh(); }
   catch (e) { toast("Couldn't undo: " + e.message); }
 }
 async function saveEdit(s) {
@@ -2314,29 +2355,37 @@ function renderDetail(s) {
     ${!t.counts ? `<div><span>In spending totals</span><span>No${t.type === "transfer" ? " — between your accounts" : ""}</span></div>` : ""}
   </div>
   ${t.items_count ? `<div class="label">Products</div><div class="card items" style="padding:6px 0">${items.length ? items.map(i => `<div><span>${esc(i.name_clean || i.name_raw)}${parseFloat(i.quantity) !== 1 ? ` <span class="muted">× ${esc(String(parseFloat(i.quantity)).replace(".", ","))}${i.quantity_unit ? " " + esc(i.quantity_unit) : ""}</span>` : ""}</span><span class="num">${i.price_eur == null ? '<span class="muted">price not known</span>' : esc(money(i.price_eur))}</span></div>`).join("") : `<div class="muted">Loading ${t.items_count} products…</div>`}</div>` : ""}
-  ${s.confirmDelete ? `<div class="msg warn">This is the starting balance of ${esc(t.account)}. Deleting it changes that account's balance by ${esc(money(t.amount_eur, t.sign))}.</div>` : ""}
   <div class="btns two">
     ${t.type !== "revaluation" ? `<button class="btn ghost" id="d-edit">Edit</button>` : ""}
-    <button class="btn danger" id="d-del" ${t.type === "revaluation" ? 'style="grid-column:1/-1"' : ""} ${s.busy ? "disabled" : ""}>${s.confirmDelete ? "Yes, delete" : "Delete"}</button>
+    <button class="btn danger" id="d-del" ${t.type === "revaluation" ? 'style="grid-column:1/-1"' : ""} ${s.busy ? "disabled" : ""}>Delete</button>
   </div>
+  ${s.confirmDelete ? `<div class="ask-over ${window.innerHeight > 800 ? "tall" : ""}" id="d-over"><div class="ask-box fade" role="alertdialog" aria-modal="true" aria-labelledby="d-ask" aria-describedby="d-why">
+    <b id="d-ask">Are you sure you want to delete this?</b>
+    <p id="d-why">${t.type === "opening" ? `This is the starting balance of ${esc(t.account)}: its balance changes by ${esc(money(t.amount_eur, t.sign))}. ` : ""}You can restore it for 7 days.</p>
+    <div class="btns two"><button class="btn ghost" id="d-keep" ${s.busy ? "disabled" : ""}>Cancel</button><button class="btn danger" id="d-yes" ${s.busy ? "disabled" : ""}>Delete</button></div></div></div>` : ""}
 `;
 }
 function bindDetail(s) {
   const e = q("#d-edit"); if (e) e.onclick = () => openForm(s.t);
-  q("#d-del").onclick = async () => {
-    if (s.t.type === "opening" && !s.confirmDelete) { s.confirmDelete = true; return render(); }
+  q("#d-del").onclick = () => { s.confirmDelete = true; s.error = null; render(); q("#d-keep").focus(); };
+  if (!s.confirmDelete) return;
+  const cancel = () => { if (!s.busy) { s.confirmDelete = false; render(); } };
+  q("#d-keep").onclick = cancel;
+  q("#d-over").onclick = (ev) => { if (ev.target.id === "d-over") cancel(); };
+  q("#d-over").onkeydown = (ev) => { if (ev.key === "Escape") cancel(); };
+  q("#d-yes").onclick = async () => {
     s.busy = true; render();
-    const args = { transaction_id: s.t.id, reason: "deleted in the app" };
+    const args = { transaction_id: s.t.id };
     if (s.t.type === "opening") args.confirm_opening = true;
     try {
-      await callTool("void_transaction", args);
+      await callTool("app_delete", args);
       const id = s.t.id; S.screen = null;
       toast("Deleted", async () => {
         try { await callTool("void_transaction", { transaction_id: id, undo: true }); toast("Restored"); refresh(); }
         catch (err) { toast("Couldn't restore: " + err.message); }
       });
       refresh();
-    } catch (err) { s.busy = false; s.error = err.message; render(); }
+    } catch (err) { s.busy = false; s.confirmDelete = false; s.error = err.message; render(); }
   };
 }
 
@@ -2465,7 +2514,7 @@ function applyHost(ctx) {
   const fonts = S.host.styles && S.host.styles.css && S.host.styles.css.fonts;
   if (fonts && !document.getElementById("host-fonts")) { const st = document.createElement("style"); st.id = "host-fonts"; st.textContent = fonts; document.head.appendChild(st); }
   const i = S.host.safeAreaInsets;
-  if (i) document.body.style.padding = `${i.top || 0}px ${i.right || 0}px ${i.bottom || 0}px ${i.left || 0}px`;
+  if (i) { document.body.style.padding = `${i.top || 0}px ${i.right || 0}px ${i.bottom || 0}px ${i.left || 0}px`; document.documentElement.style.setProperty("--safe-top", `${i.top || 0}px`); }
 }
 
 let started = false;

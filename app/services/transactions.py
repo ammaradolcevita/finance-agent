@@ -5,7 +5,8 @@ Rules in plain words:
 - A draft is a frozen copy of what will be saved. Saving takes only the draft id, so nothing can change
   between what the user saw and what is stored.
 - Saving is single-use and repeatable safely: a second save returns "already saved" with the same ids.
-- Nothing is ever deleted: a mistake is voided (and can be restored); every void and undo goes to the change log.
+- Nothing is deleted here: a mistake is voided (and can be restored); every void and undo goes to the change log.
+  Only records deleted with the app's own button are erased, 7 days later, by the database (see trash.py).
 Services never commit: the tool layer runs one database transaction per tool call.
 """
 
@@ -642,7 +643,9 @@ def _log(conn: psycopg.Connection, transaction_id: int, action: str, old: dict, 
 
 
 def void_transaction(conn: psycopg.Connection, transaction_id: int, reason: str = "", undo: bool = False,
-                     confirm_opening: bool = False) -> VoidOut:
+                     confirm_opening: bool = False, trash: bool = False) -> VoidOut:
+    """trash=True only from the app's own Delete button: the record goes to Recently deleted and is erased after
+    7 days (see trash.py). Without it the record is kept."""
     row = conn.execute(
         "SELECT status, type, account_id, to_account_id, amount_eur, category_id, occurred_at, void_reason "
         "FROM transactions WHERE id = %s FOR UPDATE", (transaction_id,)).fetchone()
@@ -660,8 +663,9 @@ def void_transaction(conn: psycopg.Connection, transaction_id: int, reason: str 
             raise UserError("confirm_opening",
                             "This is the account's opening balance: voiding it changes the balance by its whole "
                             "amount. Ask the user; only if they agree, call again with confirm_opening=true.")
-        conn.execute("UPDATE transactions SET status = 'void', void_reason = %s, updated_at = now() WHERE id = %s",
-                     (reason.strip(), transaction_id))
+        conn.execute("UPDATE transactions SET status = 'void', void_reason = %s, updated_at = now(), "
+                     "trashed_at = CASE WHEN %s THEN now() END WHERE id = %s",
+                     (reason.strip(), trash, transaction_id))
         _log(conn, transaction_id, "void", {"status": "active"}, {"status": "void", "void_reason": reason.strip()})
         result = "voided"
     else:

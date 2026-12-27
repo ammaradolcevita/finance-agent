@@ -36,7 +36,7 @@ from app.models import (AccountChangeOut, AddAccountOut, BalanceOut, CategoryCha
                         FindOut, ForecastOut, MergeOut, OpenAppOut, OverviewOut, PreviewOut, QueryOut, SaveOut,
                         TransactionIn, TransactionOut, TxType, UpdateOut, VoidOut)
 from app.models import AnalysisOut, ChatContext, GuideOut, NoteChangeOut, NotesOut
-from app.models import GoalChangeOut, GoalsOut, InvestmentOut, PlanChangeOut, PlansOut, SavingsOut, SearchOut, WorkOut
+from app.models import GoalChangeOut, GoalsOut, InvestmentOut, PlanChangeOut, PlansOut, SavingsOut, SearchOut, TrashOut, WorkOut
 from app.services import accounts as accounts_service
 from app.services import analysis as analysis_service
 from app.services import coins as coins_service
@@ -52,6 +52,7 @@ from app.services import overview as overview_service
 from app.services import query as query_service
 from app.services import context as context_service
 from app.services import transactions as tx_service
+from app.services import trash as trash_service
 
 log = logging.getLogger("finance_agent")
 
@@ -94,6 +95,26 @@ def logged_tool(fn: Callable[..., Any]) -> Callable[..., Any]:
 
 def _now() -> datetime:
     return datetime.now(settings().timezone)
+
+
+PURGE_EVERY_SECONDS = 3600
+_last_purge: float | None = None
+
+
+def _empty_old_trash() -> None:
+    """At most once an hour: erase what the user deleted in the app more than 7 days ago. Housekeeping in its own
+    transaction: if it fails, the user's request still works and the next hour tries again."""
+    global _last_purge
+    if _last_purge is not None and time.monotonic() - _last_purge < PURGE_EVERY_SECONDS:
+        return
+    _last_purge = time.monotonic()
+    try:
+        with db.tx() as conn:
+            erased = trash_service.purge(conn)
+        if erased:
+            log.info("trash: %d erased", erased)
+    except Exception:
+        log.exception("trash: purge failed")
 
 
 # --- The in-chat app (MCP Apps) --------------------------------------------------------------------------
@@ -158,6 +179,7 @@ def app_dashboard(date_from: str | None = None, date_to: str | None = None,
     """Data for the app screen (called by the app page, not by Claude): balance, safe to spend, totals with
     last month's for comparison, chart series, category groups, list rows, quick-add categories, accounts
     and categories for one period and optional account. text / category narrow only the list (search)."""
+    _empty_old_trash()
     with db.tx() as conn:
         return dashboard_service.dashboard(conn, settings().timezone, _now(), date_from, date_to, account, limit,
                                            text, category)
@@ -173,6 +195,26 @@ def app_transaction(transaction_id: int) -> TransactionOut:
     if not found:
         raise UserError("not_found", f"There is no transaction #{transaction_id}.")
     return found[0]
+
+
+@apps.tool(resource_uri=APP_URI, visibility=["app"],
+           annotations=ToolAnnotations(title="App delete", destructive_hint=True))
+@logged_tool
+def app_delete(transaction_id: int, confirm_opening: bool = False) -> VoidOut:
+    """The app's own Delete button (called by the app page only): the record stops counting and goes to Recently
+    deleted, where the user can restore it for 7 days (void_transaction with undo=true); then it is erased."""
+    with db.tx() as conn:
+        return tx_service.void_transaction(conn, transaction_id, "deleted in the app",
+                                           confirm_opening=confirm_opening, trash=True)
+
+
+@apps.tool(resource_uri=APP_URI, visibility=["app"],
+           annotations=ToolAnnotations(title="App recently deleted", read_only_hint=True))
+@logged_tool
+def app_trash() -> TrashOut:
+    """Records the user deleted in the app and can still restore, with the days left (called by the app page only)."""
+    with db.tx() as conn:
+        return trash_service.list_trash(conn)
 
 
 @apps.tool(resource_uri=APP_URI, visibility=["app"],
@@ -229,6 +271,7 @@ def get_context() -> ChatContext:
     """Call this first in every chat about money. Returns how_to_work (this server's rules: follow them), today's date
     in the user's time zone, the accounts (what each is for, balance, defaults) and the categories (what belongs
     where)."""
+    _empty_old_trash()
     with db.tx() as conn:
         return context_service.get_context(conn, settings().timezone)
 
@@ -329,7 +372,7 @@ def find_transactions(
 def void_transaction(transaction_id: int, reason: str = "", undo: bool = False,
                      confirm_opening: bool = False) -> VoidOut:
     """Cancel a transaction (it is kept, marked void, and no longer counts), or restore it with undo=true.
-    Nothing is ever deleted; every void and undo is recorded in the history. Confirm with the user first
+    This never erases anything; every void and undo is recorded in the history. Confirm with the user first
     (use find_transactions to show which one). Voiding an opening balance needs confirm_opening=true."""
     with db.tx() as conn:
         return tx_service.void_transaction(conn, transaction_id, reason, undo, confirm_opening)
