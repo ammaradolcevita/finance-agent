@@ -12,10 +12,10 @@ MODULES.push((() => {
   async function fetchMap() {      // again whenever the app has fresh numbers; the old picture stays meanwhile
     const w = wanted(); if (!w || (seen === S.data && asked === w)) return;
     if (asked !== w) picked = null;
-    seen = S.data; asked = w;
+    const mine = S.data; seen = mine; asked = w;
     let got = null; try { got = await callTool("month_map", { month: w });
       /* last month first */ if (got.closing && w === S.data.today.slice(0, 7)) got = await callTool("month_map", { month: got.closing.month.slice(0, 7) }); } catch { /* no map is better than a broken Home */ }
-    if (asked !== w) return;
+    if (asked !== w || seen !== mine) return;      // a newer question is on its way
     data = got; if (!S.screen) render();
   }
   const paid = x => num(x.spent) + num(x.refunds || 0);      // the purchases alone; a refund is shown apart
