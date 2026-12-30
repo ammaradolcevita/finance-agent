@@ -969,7 +969,7 @@ function catHtml(g, spending) {
     <div class="bar"><i style="width:${Math.max(0, Math.min(100, g.pct))}%;background:${color}"></i></div>
     ${open ? `<div class="open-cat">
       ${g.kids.map(k => `<div class="kid"><span>${chipIcon(k.category)} ${esc(k.category)} · ${k.count}×</span><b class="num">${esc(money(k.amount_eur))}</b></div>`).join("")}
-      <div class="acts">${g.name !== "No category" ? `<button class="link" data-records="${esc(g.name)}">Show records</button>` : ""}
+      <div class="acts">${g.name !== "No category" && !g.name.startsWith("Profit from ") ? `<button class="link" data-records="${esc(g.name)}">Show records</button>` : ""}
       ${spending ? `<button class="link" data-why="${esc(g.name)}">Ask Claude why ↗</button>` : ""}</div></div>` : ""}
   </div>`;
 }

@@ -39,6 +39,30 @@ def test_totals_follow_the_ledger_rules(world):
     assert any(t.context == "<b>hungry</b>" for t in d.transactions)   # raw text; the page escapes it
 
 
+def test_profit_moved_from_the_work_account_is_received_once(world):
+    conn, now = world
+    acc.update_account(conn, "Test Main Bank", kind="work")
+    record(conn, now, T(type="income", amount_eur=D("90"), account="Test Main Bank"),                # the profit itself
+           T(type="transfer", amount_eur=D("34"), account="Test Main Bank", to_account="Test Card"),
+           T(type="transfer", amount_eur=D("21"), account="Test Main Bank", to_account="Test Card", category="Test Loans Zeta"),
+           T(type="income", amount_eur=D("7"), account="Test Card"))
+    card = dashboard(conn, AMS, now, *MONTH, account="Test Card")
+    assert card.income_eur == D("41") == sum(d.income_eur for d in card.days)                     # 34 + 7, not the borrowed 21
+    assert {g.name: g.amount_eur for g in card.income_groups} == {"Profit from Test Main Bank": D("34"), "No category": D("7")}
+    assert dashboard(conn, AMS, now, *MONTH).income_eur == D("41")                                # the work account is left out there
+    assert dashboard(conn, AMS, now, *MONTH, account="Test Main Bank").income_eur == D("90")
+
+    for name, kind in (("Test Savings", "savings"), ("Test Second Desk", "work")):
+        acc.add_account(conn, name=name, description=None, unit="EUR", opening_amount_eur=D("0"), opening_units=None, opening_date=None,
+                        opening_time=None, default_for=None, price_ref=None, tz=AMS, now=now, kind=kind)
+    record(conn, now, T(type="transfer", amount_eur=D("52"), account="Test Main Bank", to_account="Test Savings"),
+           T(type="transfer", amount_eur=D("13"), account="Test Main Bank", to_account="Test Second Desk"),     # work to work: not home yet
+           T(type="transfer", amount_eur=D("6"), account="Test Savings", to_account="Test Card"))               # own money moved, not earned
+    assert dashboard(conn, AMS, now, *MONTH, account="Test Savings").income_eur == D("52")
+    assert dashboard(conn, AMS, now, *MONTH, account="Test Card").income_eur == D("41")
+    assert dashboard(conn, AMS, now, *MONTH).income_eur == D("93")                                # 41 + 52
+
+
 def test_rows_carry_their_sign_and_look(world):
     conn, now = world
     record(conn, now,

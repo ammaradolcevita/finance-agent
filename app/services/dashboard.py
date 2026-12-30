@@ -2,7 +2,8 @@
 
 All numbers, signs and groupings are decided here (SQL + Python), never in the browser: the page only draws.
 - Hero = money you have now: the chosen account, or all active euro accounts together; coins listed apart.
-- Spending comes from v_spending (refunds subtract, loans never count), income from v_income.
+- Spending comes from v_spending (refunds subtract, loans never count), income from v_income plus what the
+  work account paid out to any other own account (see INCOME).
 - Comparison = the same stretch of the previous month (1–19 Dec vs 1–19 Nov), so it's fair mid-month.
 - Safe to spend = the daily-spending account's balance ÷ days left in the month (today included).
 - Long periods (over 62 days) are grouped by month for the chart; the list headers are always per day.
@@ -83,6 +84,15 @@ ACC = ("AND (CASE WHEN %(acc)s::int IS NULL THEN account_id NOT IN (SELECT id FR
        "ELSE account_id = %(acc)s END)")
 
 
+# Income on the app's screens = income records + transfers from the work account to any other own account (everyday, savings,
+# coins): outside work that money is earned. Nothing counts twice: the profit itself stays on the work account, which is left out of "All accounts" (see ACC).
+INCOME = """(SELECT day, account_id, category, amount_eur, amount FROM v_income UNION ALL
+  SELECT t.occurred_at::date, t.to_account_id, 'Profit from ' || w.name, t.amount_eur, t.to_amount
+  FROM transactions t JOIN accounts w ON w.id = t.account_id AND w.kind = 'work'
+  JOIN accounts e ON e.id = t.to_account_id AND e.kind <> 'work' LEFT JOIN categories c ON c.id = t.category_id
+  WHERE t.status = 'active' AND t.type = 'transfer' AND COALESCE(c.kind, 'regular') <> 'excluded') AS income"""
+
+
 def _col(acc: int | None) -> str:
     """One account: its own currency (`amount`). All accounts: euros (`amount_eur`). Fixed names only."""
     return "amount" if acc is not None else "amount_eur"
@@ -92,7 +102,7 @@ def _totals(conn: psycopg.Connection, start: date, end: date, acc: int | None) -
     p = {"start": start, "end": end, "acc": acc}
     spent = conn.execute(f"SELECT COALESCE(sum({_col(acc)}), 0) FROM v_spending "
                          f"WHERE day BETWEEN %(start)s AND %(end)s {ACC}", p).fetchone()[0]
-    income = conn.execute(f"SELECT COALESCE(sum({_col(acc)}), 0) FROM v_income "
+    income = conn.execute(f"SELECT COALESCE(sum({_col(acc)}), 0) FROM {INCOME} "
                           f"WHERE day BETWEEN %(start)s AND %(end)s {ACC}", p).fetchone()[0]
     return Decimal(spent), Decimal(income)
 
@@ -101,7 +111,7 @@ def _per_day(conn: psycopg.Connection, start: date, end: date, acc: int | None, 
     bucket = "date_trunc('month', day)::date" if month else "day"     # one of two fixed expressions
     p = {"start": start, "end": end, "acc": acc}
     series: dict[date, list[Decimal]] = {}
-    for view, slot in (("v_spending", 0), ("v_income", 1)):          # our own view names
+    for view, slot in (("v_spending", 0), (INCOME, 1)):          # our own view names
         for d, total in conn.execute(f"SELECT {bucket} AS b, sum({_col(acc)}) FROM {view} "
                                      f"WHERE day BETWEEN %(start)s AND %(end)s {ACC} GROUP BY b", p):
             series.setdefault(d, [ZERO, ZERO])[slot] = Decimal(total)
@@ -420,7 +430,7 @@ def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: 
         days=days,
         bucket="month" if month_bucket else "day", series=_per_day(conn, start, end, acc, month=month_bucket),
         spending_groups=_groups(conn, "v_spending", start, end, prev, acc),
-        income_groups=_groups(conn, "v_income", start, end, prev, acc),
+        income_groups=_groups(conn, INCOME, start, end, prev, acc),
         transactions=transactions, has_more=has_more, quick_categories=_quick(conn, today),
         accounts=accounts, account_groups=folders, total_eur=total, total_complete=complete, notes=notes,
         trash_count=conn.execute(f"SELECT count(*) FROM transactions t WHERE {IN_TRASH}").fetchone()[0],

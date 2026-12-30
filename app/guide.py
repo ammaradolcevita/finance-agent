@@ -112,7 +112,8 @@ WORK ACCOUNT AND ACCOUNT VALUES
 - "My account is worth X now" for a savings or investment account without coins = revaluation with new_value_eur, given in
   the ACCOUNT'S OWN currency (dollars for a dollar account). Use one way per account, not both, or the profit counts twice.
 - Totals from accounts_overview, analysis_context and v_spending include the work account; the app's "All accounts" screen
-  leaves it out. If there are work records in the period, show them apart and say so.""",
+  leaves it out. There, "received" counts a transfer from the work account to any other own account (not a loan) as
+  "Profit from ...": the user took the profit home. It stays one transfer in the records. If there are work records in the period, show them apart and say so.""",
     "fixing": """\
 FIXING THINGS
 - Find it first: find_transactions. Show old and new, get a yes, then update_transaction (amount in the account's own
