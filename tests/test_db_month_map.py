@@ -92,6 +92,17 @@ def test_the_harvest_leaves_the_picture_as_it_was_and_the_next_month_starts_clea
     assert (_map(conn, july).started_with, _map(conn, july).first_day) == (D("0.00"), 1)
 
 
+def test_each_day_shows_what_the_account_held_when_it_began(world):
+    conn, now = world
+    record(conn, now, T(amount_eur=D("30"), category=G))
+    second = now + timedelta(days=1)
+    record(conn, second, T(type="income", amount_eur=D("70"), category="Test Salary Sigma", account="Test Card"),
+           T(amount_eur=D("36"), category="Test Rent Omega"))
+    m = _map(conn, now + timedelta(days=3))
+    assert [_day(m, d).balance for d in (15, 16, 17, 18, 19)] == [D("150.00"), D("120.00"), D("154.00"), D("154.00"), None]
+    assert _day(m, m.today).balance == balance(conn, "Test Card")           # nothing recorded today yet
+
+
 def test_it_only_reads(world):
     conn, now = world
     record(conn, now, T(amount_eur=D("30"), category=G))

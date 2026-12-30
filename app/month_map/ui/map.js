@@ -22,6 +22,10 @@ MODULES.push((() => {
     const by = m.fills.filter(f => f.to_day === d), to = m.fills.filter(f => f.from_day === d), list = (l, k) => l.map(f => `${short(f.amount)} ${k === "to_day" ? "to" : "from"} ${label(f[k])}`).join(", ");
     return `${label(d)}: spent ${short(x.spent)} of ${short(x.plan)}` + (num(x.other) ? ` · ${num(x.other) > 0 ? "+" : MINUS} ${short(x.other)}` : "") + (by.length ? ` · covered with ${list(by, "from_day")}` : "") + (to.length ? ` · gave ${list(to, "to_day")}` : "");
   }
+  function held(m, d) {            // the account at the start of the tapped day, above the day's line
+    const x = m.days.find(v => v.day === d); if (!x || x.balance == null) return "";
+    return `<div class="mm-bal"><b>${esc((num(x.balance) < 0 ? MINUS + " " : "") + short(x.balance))}</b><span>balance at the start of the day</span></div>`;
+  }
   const cell = (a, b, c) => `<div><span>${a}</span><b>${esc(b)}</b><small>${esc(c)}</small></div>`;
   function cells(m) {
     if (num(m.harvested)) return cell("Started with", short(m.started_with), fmt(iso_(m.first_day), { day: "numeric", month: "long" })) + cell("Harvest", short(m.harvested), "moved to savings");
@@ -35,7 +39,7 @@ MODULES.push((() => {
     home() {
       fetchMap(); const m = ready(); if (!m) return "";
       const next = m.planned[0];
-      return `<div class="card mm">${drawMonthMap(m, picked)}<div class="mm-tip" aria-live="polite">${esc(picked ? about(m, picked) : next ? `Next: ${label(next.day)} · ${next.title} ${short(next.amount)}` : "")}</div>
+      return `<div class="card mm">${drawMonthMap(m, picked)}${picked ? held(m, picked) : ""}<div class="mm-tip" aria-live="polite">${esc(picked ? about(m, picked) : next ? `Next: ${label(next.day)} · ${next.title} ${short(next.amount)}` : "")}</div>
         <div class="mm-two">${cells(m)}</div>${harvest(m) ? `<div class="btns"><button class="btn primary" id="mm-harvest">Harvest ${esc(short(m.left))}</button></div>` : ""}</div>`;
     },
     aboveList: () => ready() && picked ? `<div class="chips" style="margin-top:12px"><button class="chip on" id="mm-clear">✕ ${esc(label(picked))}</button></div>` : "",

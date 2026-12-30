@@ -19,6 +19,7 @@ class MapDay(BaseModel):
     left: Decimal = Field(description="Not spent and still lying on this day (today: still to spend)")
     hole: Decimal = Field(description="Spent above the plan and not covered by other days yet")
     other: Decimal = Field(description="Money that came in (+) or went out (-) without being daily spending: income, rent, transfers")
+    balance: Decimal | None = Field(None, description="What the account held at the start of this day, before its records (days ahead: none)")
 
 
 class MapFill(BaseModel):

@@ -50,13 +50,19 @@ def load(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, month: str | Non
         else:                                                          # income, transfers, loans, rent
             days.setdefault(day.day, DayInput()).other += amount
 
+    balance, held = {}, money                                          # the account at the start of each day
+    for d in range(start.day, end.day + 1):
+        x = days.get(d, DayInput())
+        balance[d] = _cents(held)
+        held += x.other - x.spent
+
     m = build(money, start.day, end.day, last.day, days, over=finished)
     return MonthMapOut(
         available=True, account=name, month=first, first_day=start.day, today=end.day, last_day=last.day, finished=finished,
         started_with=_cents(money), per_day=_cents(m.per_day), today_left=_cents(m.today_left), buffer=_cents(m.buffer),
         hole=_cents(sum(m.holes.values(), ZERO)), left=_cents(m.balance), harvested=_cents(harvested),
         days=[MapDay(day=d, plan=_cents(m.plan[d]), spent=_cents(days.get(d, DayInput()).spent), left=_cents(m.kept.get(d, ZERO)),
-                     hole=_cents(m.holes.get(d, ZERO)), other=_cents(days.get(d, DayInput()).other))
+                     hole=_cents(m.holes.get(d, ZERO)), other=_cents(days.get(d, DayInput()).other), balance=balance.get(d))
               for d in range(start.day, last.day + 1)],
         fills=[MapFill(from_day=f.from_day, to_day=f.to_day, amount=_cents(f.amount)) for f in m.fills if _cents(f.amount) > 0],
         planned=[] if finished else [MapPlan(day=on.day, title=title, amount=amount)
