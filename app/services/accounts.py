@@ -22,6 +22,19 @@ from app.services.resolve import Candidate, resolve
 
 UNIT_RE = re.compile(r"^[A-Z0-9]{2,10}$")
 KINDS = ("spending", "savings", "work", "investment", "other")   # decides which screens the app shows for the account
+# Money that leaves a work account for another own account is profit taken home, unless the record carries this tag: then it
+# is the user's own money (put in earlier) coming back. Only the user can know which.
+OWN_MONEY_TAG = "own-money"
+
+
+def transfer_meaning(from_kind: str | None, to_kind: str | None, loan: bool, own_money: bool) -> str | None:
+    """What a transfer between own accounts means: loan, own (own money back from work), profit (taken home from work) or
+    None (just moved). The dashboard's INCOME is the same rule in SQL: profit."""
+    if loan:
+        return "loan"
+    if from_kind != "work" or to_kind == "work":
+        return None
+    return "own" if own_money else "profit"
 
 
 def _check_kind(kind: str) -> str:
@@ -39,6 +52,7 @@ class AccountRow:
     is_default_expense: bool
     is_default_income: bool
     currency: str = "EUR"          # money accounts: their money; coin accounts: what they're valued in
+    kind: str = "other"            # one of KINDS
 
     @property
     def is_coin(self) -> bool:
@@ -50,7 +64,7 @@ class AccountRow:
 
 def active_accounts(conn: psycopg.Connection) -> list[AccountRow]:
     rows = conn.execute(
-        "SELECT id, name, unit, is_default_expense, is_default_income, currency FROM accounts "
+        "SELECT id, name, unit, is_default_expense, is_default_income, currency, kind FROM accounts "
         "WHERE is_active ORDER BY lower(name)").fetchall()
     return [AccountRow(*r) for r in rows]
 

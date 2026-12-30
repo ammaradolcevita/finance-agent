@@ -73,6 +73,14 @@ def test_money_that_came_in_is_named_even_on_the_first_day_and_next_to_rent(worl
     assert _day(_map(conn, now), 15).came_in[0].title == "from Test Main Bank"     # only the work account is profit
 
 
+def test_own_money_coming_back_from_work_is_not_called_profit(world):
+    conn, now = world
+    acc.update_account(conn, "Test Main Bank", kind="work")
+    record(conn, now, T(type="transfer", amount_eur=D("88"), account="Test Main Bank", to_account="Test Card", tags=["own-money"]))
+    m = _map(conn, now)
+    assert _day(m, 15).came_in[0].title == "own money from Test Main Bank" and m.left == balance(conn, "Test Card") == D("238")
+
+
 def test_a_refund_bigger_than_the_purchases_is_not_spending(world):
     conn, now = world
     record(conn, now, T(amount_eur=D("11"), category=G), T(type="refund", amount_eur=D("27"), category=G))

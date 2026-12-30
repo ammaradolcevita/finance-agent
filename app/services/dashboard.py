@@ -4,6 +4,7 @@ All numbers, signs and groupings are decided here (SQL + Python), never in the b
 - Hero = money you have now: the chosen account, or all active euro accounts together; coins listed apart.
 - Spending comes from v_spending (refunds subtract, loans never count), income from v_income plus what the
   work account paid out to any other own account (see INCOME).
+- Received (the card, the list headers, the calendar) = income + lent money that came back. Borrowed is shown apart (see _loans).
 - Comparison = the same stretch of the previous month (1–19 Dec vs 1–19 Nov), so it's fair mid-month.
 - Safe to spend = the daily-spending account's balance ÷ days left in the month (today included).
 - Long periods (over 62 days) are grouped by month for the chart; the list headers are always per day.
@@ -26,7 +27,7 @@ from app.services import notes as notes_service
 from app.services.fx import CURRENCIES
 from app.services import forecast as forecast_service
 from app.services import plans as plans_service
-from app.services.accounts import list_accounts
+from app.services.accounts import OWN_MONEY_TAG, list_accounts
 from app.services.context import build_context, fetch_categories
 
 ZERO = Decimal("0")
@@ -85,12 +86,14 @@ ACC = ("AND (CASE WHEN %(acc)s::int IS NULL THEN account_id NOT IN (SELECT id FR
 
 
 # Income on the app's screens = income records + transfers from the work account to any other own account (everyday, savings,
-# coins): outside work that money is earned. Nothing counts twice: the profit itself stays on the work account, which is left out of "All accounts" (see ACC).
-INCOME = """(SELECT day, account_id, category, amount_eur, amount FROM v_income UNION ALL
-  SELECT t.occurred_at::date, t.to_account_id, 'Profit from ' || w.name, t.amount_eur, t.to_amount
+# coins): outside work that money is earned. Not when it is a loan or the user's own money coming back (OWN_MONEY_TAG). Nothing counts twice: the profit itself stays on the work account, which is left out of "All accounts" (see ACC).
+INCOME = f"""(SELECT day, account_id, category, amount_eur, amount FROM v_income UNION ALL
+  SELECT t.occurred_at::date, t.to_account_id, 'Profit from ' || w.name,
+    CASE WHEN e.currency = 'EUR' THEN t.to_amount ELSE t.amount_eur END, t.to_amount
   FROM transactions t JOIN accounts w ON w.id = t.account_id AND w.kind = 'work'
   JOIN accounts e ON e.id = t.to_account_id AND e.kind <> 'work' LEFT JOIN categories c ON c.id = t.category_id
-  WHERE t.status = 'active' AND t.type = 'transfer' AND COALESCE(c.kind, 'regular') <> 'excluded') AS income"""
+  WHERE t.status = 'active' AND t.type = 'transfer' AND COALESCE(c.kind, 'regular') <> 'excluded'
+    AND NOT '{OWN_MONEY_TAG}' = ANY(t.tags)) AS income"""
 
 
 def _col(acc: int | None) -> str:
@@ -105,6 +108,31 @@ def _totals(conn: psycopg.Connection, start: date, end: date, acc: int | None) -
     income = conn.execute(f"SELECT COALESCE(sum({_col(acc)}), 0) FROM {INCOME} "
                           f"WHERE day BETWEEN %(start)s AND %(end)s {ACC}", p).fetchone()[0]
     return Decimal(spent), Decimal(income)
+
+
+def _loans(conn: psycopg.Connection, start: date, end: date, acc: int | None) -> tuple[dict[date, Decimal], Decimal]:
+    """(lent money that came back, per day; borrowed in the period). A loan from an own account is borrowed. With people the
+    name on the record decides: money from somebody who owes the user is their own money back, the rest is borrowed."""
+    returned: dict[date, Decimal] = {}
+    borrowed = Decimal(conn.execute(
+        "SELECT COALESCE(sum(t.to_amount), 0) FROM transactions t JOIN categories c ON c.id = t.category_id AND c.kind = 'excluded' "
+        "WHERE t.status = 'active' AND t.type = 'transfer' AND t.to_account_id = %s AND t.occurred_at::date BETWEEN %s AND %s",
+        (acc, start, end)).fetchone()[0])
+    owed: dict[str, Decimal] = {}                # person -> how much they owe the user, in euros (below 0: the user owes them)
+    for day, came_in, euros, amount, person, here in conn.execute(
+            f"SELECT t.occurred_at::date, t.type <> 'expense', t.amount_eur, t.{_col(acc)}, lower(btrim(COALESCE(t.merchant, ''))), "
+            "       CASE WHEN %(acc)s::int IS NULL THEN a.kind <> 'work' ELSE a.id = %(acc)s END "
+            "FROM transactions t JOIN categories c ON c.id = t.category_id AND c.kind = 'excluded' JOIN accounts a ON a.id = t.account_id "
+            "WHERE t.status = 'active' AND t.type IN ('expense', 'income', 'refund') AND t.occurred_at::date <= %(end)s "
+            "ORDER BY t.occurred_at, t.id", {"end": end, "acc": acc}):
+        before = owed.get(person, ZERO)
+        owed[person] = before - euros if came_in else before + euros
+        if came_in and here and day >= start:
+            back = (amount * min(euros, max(before, ZERO)) / euros).quantize(Decimal("0.01"), ROUND_HALF_UP)
+            borrowed += amount - back
+            if back:
+                returned[day] = returned.get(day, ZERO) + back
+    return returned, borrowed
 
 
 def _per_day(conn: psycopg.Connection, start: date, end: date, acc: int | None, month: bool) -> list[DayTotal]:
@@ -396,6 +424,7 @@ def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: 
     limit = max(1, min(limit, MAX_LIMIT))
 
     spending, income = _totals(conn, start, end, acc)
+    returned, borrowed = _loans(conn, start, end, acc)
     prev_spending, prev_income = _totals(conn, prev[0], prev[1], acc) if prev else (None, None)
     month_bucket = (end - start).days > MONTH_BUCKET_AFTER_DAYS
     category_id = None
@@ -419,12 +448,19 @@ def dashboard(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, date_from: 
         g.share_pct = int((g.total_eur / total * 100).quantize(Decimal("1"), ROUND_HALF_UP)) if total > 0 else 0
     safe = _safe_to_spend(conn, tz, now, accounts, acc)
     days = _per_day(conn, start, end, acc, month=False)
+    for day, back in returned.items():                     # the list headers and the calendar say "received", like the card
+        shown = next((x for x in days if x.day == day), None)
+        if shown is None:
+            shown = DayTotal(day=day, spent_eur=ZERO, income_eur=ZERO)
+            days.append(shown)
+        shown.income_eur += back
+    days.sort(key=lambda x: x.day)
     _mark_days(conn, days, safe, accounts, start, end)
 
     return DashboardOut(
         today=today, date_from=start, date_to=end, account=acc_name,
         hero=_hero(conn, accounts, acc, acc_name, total), safe_to_spend=safe,
-        spending_eur=spending, income_eur=income,
+        spending_eur=spending, income_eur=income, received_eur=income + sum(returned.values(), ZERO), borrowed_eur=borrowed,
         prev_from=prev[0] if prev else None, prev_to=prev[1] if prev else None,
         prev_spending_eur=prev_spending, prev_income_eur=prev_income,
         days=days,

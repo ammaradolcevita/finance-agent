@@ -10,7 +10,7 @@ Built on **MCP**, the open standard that connects AI apps (Claude, ChatGPT and o
 ![MCP](https://img.shields.io/badge/MCP-server%20%2B%20app-black)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)
 ![Render](https://img.shields.io/badge/deployed%20on-Render-46E3B7?logo=render&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-246%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/tests-317%20passing-2ea44f)
 
 ## Why I built this
 
@@ -23,7 +23,7 @@ So I did, and it's **free to run**. I send a receipt or write *"coffee 3.10"*, a
 ## What's inside
 
 - 🖼️ **An MCP App:** a full finance app that opens inside the conversation
-- 🛠️ **33 tools** on a remote MCP server: record, fix, search, analyse, forecast, plan
+- 🛠️ **37 tools** on a remote MCP server: record, fix, search, analyse, forecast, plan
 - 🐘 **Your own PostgreSQL database** in the cloud
 - 🧠 **Your AI knows the system:** your accounts and categories, how the data is stored, what it may do and what needs your "yes"
 - 🔒 **Safe by design:** the code does the maths, you approve every record, and the AI can't delete anything
@@ -86,7 +86,9 @@ Everything works by talking. The app is there for when you'd rather look or tap.
   </tr>
 </table>
 
-Also inside: savings, investments, freelance work, planned payments, a spending calendar, notes and search. The app and the chat share one server and one database, so they always show the same thing.
+**The month map** shows the whole month as days made of coins: what you didn't spend stays on its day, and a day that costs more is paid by the days that kept something. When the month is over, the app asks one question: how much goes to savings?
+
+Also inside: savings, investments, freelance work, planned payments that record themselves on their day, a spending calendar, notes and search. The app and the chat share one server and one database, so they always show the same thing.
 
 ---
 
@@ -118,9 +120,9 @@ Money is stored as `NUMERIC(10,2)`, never as a float.
 ### AI engineering highlights
 
 - **Remote MCP server** with the official `mcp` Python SDK v2 over Streamable HTTP. Claude connects to it as a custom connector.
-- **33 typed tools.** 27 are for Claude. 6 are visible only to the app page, so they don't fill up the model's context.
+- **37 typed tools.** 29 are for Claude. 8 are visible only to the app page, so they don't fill up the model's context.
 - **MCP App.** One self-contained HTML page that loads nothing from the internet and talks only through Claude's app.
-- **Context engineering in layers.** Short rules (under 2,000 characters) arrive in every chat, with today's date, the accounts and the categories. A 10-topic handbook, `app_guide`, covers the rest, from loans to the database schema, and is read only when needed.
+- **Context engineering in layers.** Short rules (under 2,000 characters) arrive in every chat, with today's date, the accounts and the categories. A 11-topic handbook, `app_guide`, covers the rest, from loans to the database schema, and is read only when needed.
 - **Human in the loop.** *Preview → draft → "yes" → save*. Saving is idempotent: a repeated call never creates a duplicate.
 - **No guessing.** If something is missing, the server answers with the exact questions to ask. A fuzzy name match is shown as a warning and never applied silently.
 - **Text-to-SQL with guardrails.** A read-only database role, curated views, a single statement, a 3-second timeout, and at most 500 rows.
@@ -136,7 +138,7 @@ Money is stored as `NUMERIC(10,2)`, never as a float.
 
 ### Tests
 
-246 tests, most of them on a **real PostgreSQL**. They leave nothing behind (every change is rolled back) and refuse to run against the production database. Some that I like:
+317 tests, most of them on a **real PostgreSQL**. They leave nothing behind (every change is rolled back) and refuse to run against the production database. Some that I like:
 
 - **The handbook is tested.** Every worked example Claude can read is really previewed and saved, and the balance is checked. The documentation can't promise what the server doesn't do.
 - **SQL safety.** A write hidden inside a `WITH` query is blocked by the database itself, not by a text filter.
@@ -162,12 +164,13 @@ app/
   guide.py           the handbook, with examples that are tested
   auth.py, db.py     token check, database roles, transactions
   models.py          typed inputs and outputs (Pydantic)
+  month_map/         the month map: a module of its own that can be removed
   services/          the logic: transactions, analysis, forecast, search,
                      savings, goals, plans, exchange rates and more
   ui/app.html        the app that opens inside the chat
 migrations/          SQL schema: tables, views, constraints
 scripts/             the privacy guard and a local host to try the app
-tests/               246 tests
+tests/               317 tests
 examples/            made-up demo data only
 ```
 
@@ -193,6 +196,8 @@ Then:
 1. Deploy with **Render → New → Blueprint**.
 2. In Claude, add a **custom connector** pointing to `https://<your-service>.onrender.com/mcp`, with the header `Authorization: Bearer <token>`.
 3. Start a chat with *"set up my accounts"*.
+
+What changed and when: [`CHANGELOG.md`](CHANGELOG.md).
 
 [`docs/claude_project_instructions.md`](docs/claude_project_instructions.md) is a template that turns a Claude Project into your personal accountant.
 

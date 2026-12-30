@@ -295,11 +295,12 @@ def get_context() -> ChatContext:
 
 @mcp.tool(annotations=ToolAnnotations(title="Handbook", read_only_hint=True))
 @logged_tool
-def app_guide(topic: Literal["recording", "transfers_and_loans", "dollars_and_coins", "work_and_value", "fixing",
+def app_guide(topic: Literal["recording", "transfers_and_loans", "dollars_and_coins", "work_and_value", "what_counts", "fixing",
                              "analysis", "money_left", "plans_goals_notes", "database", "about"]) -> GuideOut:
     """The handbook of this money tracker, with worked examples. Read a topic BEFORE you record or explain something
     you are not sure about: recording (purchases, products, receipts, refunds), transfers_and_loans (own accounts, lending,
-    borrowing, shared bills), dollars_and_coins, work_and_value (profit, loss, "my account is worth X"), fixing (corrections,
+    borrowing, shared bills), dollars_and_coins, work_and_value (profit, loss, "my account is worth X"), what_counts (what is in spent,
+    received, borrowed and on the month map, why two numbers differ), fixing (corrections,
     products, bank mismatch, categories, rules), analysis (questions, history, reviews), money_left (can I afford it),
     plans_goals_notes, database (views and traps for run_query), about (how the app is built, what is possible, what needs
     a yes, what is impossible)."""
@@ -414,7 +415,7 @@ def update_transaction(
     """Fix fields of a recorded transaction ("it was 2.80, not 2.40", wrong category/account/date, add the
     context). amount_eur = the new amount IN THE ACCOUNT'S OWN CURRENCY (dollars on a dollar account). Products can't be
     changed here (app_guide "fixing"). context = extra context the user gave about THIS purchase. Give only the fields that change; an empty
-    string clears merchant or context; tags replaces the list. The original_note of older records can't change.
+    string clears merchant or context, and the category of a transfer; tags replaces the list. The original_note of older records can't change.
     Names must match exactly or by alias. Old and new values are kept in the history. To change the type,
     void and record again. Show the user what will change and get a yes before calling."""
     with db.tx() as conn:
@@ -495,7 +496,7 @@ def update_account(
     """Rename an account, change its description, make it the default for daily expenses/income (or none),
     put it in a group like a folder (group="Investments"; "" takes it out), set its place in the list
     (sort_order), set the user's own "safe to spend per day" plan for the daily-spending account
-    (daily_plan_eur; 0 removes it and the app calculates again), archive it (only when its balance is 0) or
+    (daily_plan_eur; 0 removes it and the app calculates again; Home shows it only when there is no month map), archive it (only when its balance is 0) or
     restore it, change its kind (spending, savings, work, investment, other: picks its app screens), or
     replace its "About" text (the pinned "About" note; light markdown; "" removes it), or change its currency (EUR/USD; only
     while it has nothing but its opening balance).

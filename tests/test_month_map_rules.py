@@ -98,3 +98,9 @@ def test_coins_always_equal_the_balance():
             assert abs(coins(m, today, last) - balance) < D("0.05"), (m, days)
         past = sum(v for d, v in m.kept.items() if d < today)
         assert past < D("0.02") or sum(m.holes.values()) < D("0.02")
+
+
+def test_the_rent_example_of_the_handbook():
+    m = build(D(1500), 1, 1, 30, {1: DayInput(other=D(-900))})
+    assert (m.per_day, m.holes, m.balance) == (20, {}, 600)
+    assert build(D(1500), 1, 1, 30, {1: DayInput(spent=D(900))}).holes == {1: 850}      # as everyday spending: one huge hole

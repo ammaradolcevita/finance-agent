@@ -64,7 +64,9 @@ class TransactionIn(BaseModel):
                     "it: circumstances, how it went, what happened after (\"missed the last bus, took a taxi\"; "
                     "\"a gift for a friend\"). Never invent or infer it. Products go in "
                     "items, not here. About a whole day or week? That is an account note (save_note), not this.")
-    tags: list[str] = Field(default_factory=list, max_length=10)
+    tags: list[str] = Field(default_factory=list, max_length=10, description=(
+        "Free labels. One has a meaning: own-money, on a transfer from the work account to another own account, when the user "
+        "takes back money they had put in themselves; without it that transfer counts as profit taken home"))
     units: Decimal | None = Field(None, gt=0, description="Coins (for coin accounts) or foreign money paid")
     unit: str | None = Field(None, pattern=r"^[A-Za-z0-9]{2,10}$", description="e.g. BTC, USD")
     new_value_eur: Decimal | None = Money("Revaluation only: what the account is worth, IN THE ACCOUNT'S OWN currency",
@@ -78,8 +80,8 @@ class TransactionIn(BaseModel):
 class CategoryOut(BaseModel):
     id: int
     name: str
-    kind: str = Field(description="regular = everyday (in the forecast); structural = counts as spending, "
-                                  "not in the forecast; excluded = neither spending nor income (e.g. loans)")
+    kind: str = Field(description="regular = everyday (in the forecast); structural = a fixed cost like rent: "
+                                  "spending, but not one day's and not in the forecast; excluded = neither spending nor income (e.g. loans)")
     parent: str | None = None
     description: str | None = None
     aliases: list[str] = Field(default_factory=list)
@@ -137,7 +139,7 @@ class ChatAccount(BaseModel):
 
 class ChatCategory(BaseModel):
     name: str
-    kind: str = Field(description="regular = everyday; structural = spending, but not in the daily average; "
+    kind: str = Field(description="regular = everyday; structural = a fixed cost like rent: spending, but not one day's; "
                                   "excluded = loans, neither spending nor income")
     side: str = Field(description="expense | income | both")
     parent: str | None = None
@@ -495,6 +497,8 @@ class DashboardOut(BaseModel):
     prev_to: date | None = None
     prev_spending_eur: Decimal | None = None
     prev_income_eur: Decimal | None = None
+    received_eur: Decimal = Field(Decimal("0"), description="income_eur + lent money that came back")
+    borrowed_eur: Decimal = Field(Decimal("0"), description="Borrowed in the period, from a person or an own account; it has to go back")
     days: list[DayTotal] = Field(description="Per day, for the list headers")
     bucket: Literal["day", "month"] = Field(description="How `series` is grouped (month for long periods)")
     series: list[DayTotal] = Field(description="For the chart")

@@ -13,6 +13,7 @@ from app.instructions import SERVER_INSTRUCTIONS
 from app.models import TransactionIn as T
 from app.services import accounts as acc
 from app.services import categories as cats
+from app.services.dashboard import dashboard
 from app.services.overview import accounts_overview
 from tests.helpers import AMS, preview, record
 
@@ -22,7 +23,7 @@ def anyio_backend():
     return "asyncio"
 
 
-NAMES = {"Card": "Test Card", "Savings": "Test Main Bank", "Dollars": "Test Dollars", "Coins": "Test Guide Coins",
+NAMES = {"Card": "Test Card", "Savings": "Test Main Bank", "Dollars": "Test Dollars", "Coins": "Test Guide Coins", "Desk": "Test Desk", "Rent": "Test Rent Omega", "Salary": "Test Salary Sigma",
          "Cafe": "Test Groceries Alpha", "Loans": "Test Loans Zeta"}
 
 
@@ -35,6 +36,11 @@ def _state(conn, now):
     card = next(a for a in out.accounts if a.account == "Test Card")
     assert not out.warnings
     return card.end_eur, out.spending_eur, out.income_eur
+
+
+def _card(conn, now):
+    d = dashboard(conn, AMS, now, "2026-06-01", "2026-06-15", account="Test Card")
+    return d.spending_eur, d.received_eur, d.borrowed_eur
 
 
 def _dollar_account(conn, now):
@@ -52,12 +58,16 @@ def test_every_example_in_the_handbook_really_works(world, recipe):
     acc.add_account(conn, name="Test Guide Coins", description=None, unit="BTC", currency="EUR", opening_amount_eur=None,
                     opening_units=None, opening_date=None, opening_time=None, default_for=None, price_ref=None, tz=AMS,
                     now=now - timedelta(hours=1))
+    acc.add_account(conn, name="Test Desk", description=None, unit="EUR", opening_amount_eur=D("900"), opening_units=None,
+                    opening_date=None, opening_time=None, default_for=None, price_ref=None, tz=AMS, now=now - timedelta(hours=1), kind="work")
     for needed in recipe.needs:
         record(conn, now, _tx(needed))
-    before = _state(conn, now)
+    before, card = _state(conn, now), _card(conn, now)
     record(conn, now, *[_tx(t) for t in recipe.transactions])
     after = _state(conn, now)
     assert [a - b for a, b in zip(after, before)] == [D(recipe.card), D(recipe.spending), D(recipe.income)]
+    assert [a - b for a, b in zip(_card(conn, now), card)] == [D(recipe.spending), D(recipe.received), D(recipe.borrowed)]
+    assert f"{recipe.situation}: balance {recipe.card}, " in guide("what_counts")
 
 
 def test_the_rules_fit_where_clients_cut_them():
@@ -77,6 +87,26 @@ async def test_the_texts_name_only_tools_that_exist_and_every_tool_for_claude():
     assert named <= tools, f"these don't exist: {named - tools}"
     missing = {t for t in tools if t not in text and not t.startswith("app_")}
     assert not missing, f"the handbook never mentions: {missing}"
+
+
+@pytest.mark.anyio
+async def test_what_changes_something_is_on_the_only_after_a_yes_list_and_the_readme_counts_the_tools():
+    """A new tool can't be forgotten: Claude must know that it needs a yes, and the README must not lag behind."""
+    from pathlib import Path
+
+    from mcp import Client
+
+    from app.server import mcp
+    async with Client(mcp) as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+    page_only = {n for n in tools if n.startswith("app_") and n != "app_guide"}
+    listed = guide("about").split("ONLY AFTER A YES:")[1].split("IMPOSSIBLE:")[0]
+    changing = {n for n, t in tools.items() if not (t.annotations and t.annotations.read_only_hint)} - page_only - {"preview_transactions"}
+    assert not {n for n in changing if n not in listed}
+    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    assert {int(n) for n in re.findall(r"(\d+) (?:typed )?tools", readme)} == {len(tools)}
+    assert f"{len(tools) - len(page_only)} are for Claude. {len(page_only)} are visible only" in readme
+    assert f"A {len(TOPICS)}-topic handbook" in readme
 
 
 # --- the bugs the examples would have hit ------------------------------------------------------------------

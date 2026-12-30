@@ -846,7 +846,7 @@ function renderHome(d) {
   const result = parseFloat(d.income_eur) - parseFloat(d.spending_eur);
   const figures = work
     ? `<span>profit <span class="${result >= 0 ? "in" : "out"} num">${esc(money(String(result), result >= 0 ? "+" : MINUS))}</span></span>`
-    : `<span>spent <span class="out num">${esc(short(d.spending_eur))}</span></span><span>· received <span class="in num">${esc(short(d.income_eur))}</span></span>`;
+    : `<span>spent <span class="out num">${esc(short(d.spending_eur))}</span></span><span>· received <span class="in num">${esc(short(d.received_eur))}</span></span>${parseFloat(d.borrowed_eur) ? `<span>· borrowed <span class="out num">${esc(short(d.borrowed_eur))}</span></span>` : ""}`;
   return `
   <div class="card hero" style="margin-top:12px">
     ${heroTop(d.account, true)}<div class="label">Balance</div>
@@ -898,6 +898,8 @@ function rowView(t) {
   if (t.type === "revaluation") title = `Value update · ${t.account}`;
   if (t.merchant && t.merchant.toLowerCase() !== String(t.category || "").toLowerCase()) sub.push(t.merchant);
   if (t.items_text) sub.push(t.items_text);                 // what was bought
+  if (t.type === "transfer" && t.tags.includes(OWN_MONEY)) sub.push("own money back");
+  if (t.type === "transfer" && isLoan(t.category)) sub.push("loan");
   if (t.tags.includes("planned")) sub.push("from Plans");   // recorded by itself on its day
   if (t.context) sub.push(t.context);                       // why (the user's words)
   if (!t.items_text && !t.context && t.original_note) sub.push(t.original_note);   // older records: original text
@@ -1348,7 +1350,7 @@ function renderCalendar(s) {
   const head = `<div class="cal-head"><h3>${esc(title)}</h3>
     <button class="icon" id="cal-prev" aria-label="Previous month">${SVG.back}</button>
     <button class="icon" id="cal-next" aria-label="Next month" ${isNow ? "disabled" : ""}>${SVG.next}</button></div>`;
-  const sum = d && !s.busy ? `<div class="cal-sum"><span>spent <b class="out num">${esc(short(d.spending_eur))}</b></span>${parseFloat(d.income_eur) ? `<span>received <b class="in num">${esc(short(d.income_eur))}</b></span>` : ""}</div>` : `<div class="cal-sum">&nbsp;</div>`;
+  const sum = d && !s.busy ? `<div class="cal-sum"><span>spent <b class="out num">${esc(short(d.spending_eur))}</b></span>${parseFloat(d.received_eur) ? `<span>received <b class="in num">${esc(short(d.received_eur))}</b></span>` : ""}</div>` : `<div class="cal-sum">&nbsp;</div>`;
   if (s.error) return sheetTop("Calendar") + chips + head + `<div class="msg err">${esc(s.error)}</div>`;
   if (!d || s.busy) return sheetTop("Calendar") + chips + head + sum + `<div class="skel" style="height:330px"></div>`;
 
@@ -2135,12 +2137,24 @@ function defaultAccount(type) {
   const flag = type === "income" ? "is_default_income" : "is_default_expense";
   return (accs.find(a => a[flag]) || accs[0] || {}).name || "";
 }
+/* Money leaving the work account is profit taken home, unless the user says it is their own money coming back (a tag). */
+const OWN_MONEY = "own-money", kindOf = (name) => (S.data.accounts.find(a => a.name === name) || {}).kind;
+const isLoan = (cat) => (S.data.categories.find(c => c.name === cat) || {}).kind === "excluded";
+const loanCat = () => (S.data.categories.find(c => c.kind === "excluded" && !c.parent) || {}).name;
+/* What a transfer from or to the work account means; the first choice is the usual one. Other transfers have no choice. */
+function meanings(v) {
+  if (v.type !== "transfer" || !v.to_account) return [];
+  const from = kindOf(v.account) === "work", to = kindOf(v.to_account) === "work", loan = loanCat();
+  if (from && !to) return [["", "Profit"], ["own", "My money"], ...(loan ? [["loan", "Loan"]] : [])];
+  return to && !from && loan ? [["", "Transfer"], ["loan", "Paying back a loan"]] : [];
+}
+const meaning = (v) => meanings(v).some(([k]) => k === v.means) ? v.means : "";
 function openForm(tx, category) {
   if (!S.data || !S.data.accounts.length) { openAcctForm(); toast("Add an account first"); return; }
   const v = tx ? {
     type: tx.type, amount: String(tx.own_amount ?? tx.amount_eur).replace(".", ","), category: tx.category || "", account: tx.account,
     to_account: tx.to_account || "", date: tx.day, time: timeOf(tx.occurred_at),
-    context: tx.context || "", units: tx.units || "",
+    context: tx.context || "", units: tx.units || "", means: tx.tags.includes(OWN_MONEY) ? "own" : isLoan(tx.category) ? "loan" : "",
   } : { type: "expense", amount: "", category: category || "", account: defaultAccount("expense"), to_account: "",
         date: todayISO(), context: "", units: "", products: "" };
   if (!tx) v.to_account = (S.data.accounts.find(a => a.name !== v.account) || {}).name || "";
@@ -2247,6 +2261,7 @@ function renderForm(s) {
     ${takesProducts(s) ? `<textarea class="ftext" id="f-products" rows="1" placeholder="Cheese (€4,20), bread (€2,40)" aria-label="What did you buy">${esc(v.products)}</textarea><div class="fsum" id="f-sum" aria-live="polite">${esc(productsLine(v))}</div>` : ""}
     <textarea class="ftext" id="f-context" rows="1" placeholder="Context" aria-label="Context">${esc(v.context)}</textarea>
   </div>
+  ${meanings(v).length ? `<div class="seg small" style="margin-top:12px">${meanings(v).map(([k, l]) => `<button data-means="${k}" aria-pressed="${k === meaning(v)}" class="${k === meaning(v) ? "on" : ""}">${l}</button>`).join("")}</div>` : ""}
   <div class="btns"><button class="btn primary" id="f-save" ${s.busy ? "disabled" : ""}>${s.busy ? "Saving…" : "Save"}</button></div>
 `;
 }
@@ -2273,6 +2288,7 @@ function bindForm(s) {
   });
   const co = q("#f-cat-open"); if (co) co.onclick = () => { readForm(s); open({ kind: "cat-pick", form: s, side: sideOf(s.v.type), edit: false }); };
   qa("[data-fcat]").forEach(b => b.onclick = () => { readForm(s); s.v.category = b.dataset.fcat; render(); });
+  qa("[data-means]").forEach(b => b.onclick = () => { readForm(s); s.v.means = b.dataset.means; render(); });
   ["#f-account", "#f-to"].forEach(id => { const el = q(id); if (el) el.onchange = () => { readForm(s); s.v.units = ""; render(); }; });
   q("#f-date").onchange = () => { readForm(s); render(); };
   const grow = (el) => { el.style.height = "auto"; el.style.height = el.scrollHeight + 1 + "px"; };
@@ -2294,6 +2310,8 @@ async function saveNew(s) {
   const item = { type: v.type, amount, currency: v.currency || acctCur(v.account), account: v.account || undefined, date: v.date || undefined };
   if (v.category) item.category = v.category;
   if (v.type === "transfer") item.to_account = v.to_account;
+  if (meaning(v) === "own") item.tags = [OWN_MONEY];
+  if (meaning(v) === "loan") item.category = loanCat();
   if (v.context.trim()) item.context = v.context.trim();
   if (v.units) item.units = v.units.replace(",", ".");
   if (takesProducts(s)) {
@@ -2339,6 +2357,8 @@ async function saveEdit(s) {
     if (v.category && v.category !== (o.category || "")) args.category = v.category;
     if (v.account && v.account !== o.account) args.account = v.account;
     if (o.type === "transfer" && v.to_account && v.to_account !== o.to_account) args.to_account = v.to_account;
+    if (o.type === "transfer" && (meaning(v) === "own") !== o.tags.includes(OWN_MONEY)) args.tags = o.tags.includes(OWN_MONEY) ? o.tags.filter(x => x !== OWN_MONEY) : [...o.tags, OWN_MONEY];
+    if (meanings(v).length && (meaning(v) === "loan") !== isLoan(o.category)) args.category = isLoan(o.category) ? "" : loanCat();
     if (v.units && o.units && parseFloat(v.units.replace(",", ".")) !== parseFloat(o.units)) args.units = v.units.replace(",", ".");
   }
   if (v.date !== o.day || (v.time && v.time !== timeOf(o.occurred_at))) { args.date = v.date; args.time = v.time || timeOf(o.occurred_at); }

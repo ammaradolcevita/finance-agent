@@ -10,7 +10,7 @@ import psycopg
 from app.errors import UserError
 from app.month_map.models import MapDay, MapFill, MapIn, MapPlan, MonthMapOut
 from app.month_map.rules import ZERO, DayInput, build
-from app.services.accounts import opening_moment
+from app.services.accounts import OWN_MONEY_TAG, opening_moment, transfer_meaning
 from app.services.plans import due_between
 
 
@@ -18,10 +18,13 @@ def _cents(value: Decimal) -> Decimal:
     return value.quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
-def _source(type_: str, kind: str | None, category: str | None, other: str | None, other_kind: str | None) -> str:
-    if type_ == "transfer":
-        return f"profit from {other}" if other_kind == "work" and kind != "excluded" else f"from {other}"
-    return category or type_
+def _source(type_: str, loan: bool, category: str | None, person: str | None, other: str | None, other_kind: str | None,
+            own: bool) -> str:
+    """Where money that came in to the everyday account is from, in a few words."""
+    if type_ != "transfer":
+        return f"from {person}" if loan and person else category or type_
+    meaning = transfer_meaning(other_kind, "spending", loan, own)
+    return {"loan": "loan from ", "own": "own money from ", "profit": "profit from "}.get(meaning, "from ") + str(other)
 
 
 def load(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, month: str | None = None) -> MonthMapOut:
@@ -45,10 +48,11 @@ def load(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, month: str | Non
     days: dict[int, DayInput] = {}
     came_in: dict[int, list[MapIn]] = {}
     refunds: dict[int, Decimal] = {}
-    for day, type_, amount, kind, category, other, other_kind in conn.execute(
-            "SELECT m.day, m.type, m.amount, c.kind, c.name, o.name, o.kind FROM v_movements m "
+    for day, type_, amount, kind, category, person, other, other_kind, own in conn.execute(
+            "SELECT m.day, m.type, m.amount, c.kind, c.name, t.merchant, o.name, o.kind, %s = ANY(t.tags) FROM v_movements m "
+            "JOIN transactions t ON t.id = m.transaction_id "
             "LEFT JOIN categories c ON c.id = m.category_id LEFT JOIN accounts o ON o.id = m.other_account_id "
-            "WHERE m.account_id = %s AND m.occurred_at >= %s AND m.day <= %s ORDER BY m.occurred_at, m.transaction_id", (account_id, opened, end)):
+            "WHERE m.account_id = %s AND m.occurred_at >= %s AND m.day <= %s ORDER BY m.occurred_at, m.transaction_id", (OWN_MONEY_TAG, account_id, opened, end)):
         if day < start or type_ == "opening":
             money += amount
         elif type_ in ("expense", "refund") and kind == "regular":     # all everyday categories count the same
@@ -60,7 +64,7 @@ def load(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, month: str | Non
         else:                                                          # income, transfers, loans, rent
             days.setdefault(day.day, DayInput()).other += amount
             if amount > 0:
-                came_in.setdefault(day.day, []).append(MapIn(title=_source(type_, kind, category, other, other_kind), amount=_cents(amount)))
+                came_in.setdefault(day.day, []).append(MapIn(title=_source(type_, kind == "excluded", category, person, other, other_kind, own), amount=_cents(amount)))
 
     balance, held = {}, money                                          # the account at the start of each day
     for d in range(start.day, end.day + 1):

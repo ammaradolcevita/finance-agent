@@ -9,8 +9,9 @@ import pytest
 from app.errors import UserError
 from app.models import TransactionIn as T
 from app.services import accounts as acc
+from app.services import transactions as tx
 from app.services.dashboard import dashboard, previous_period
-from tests.helpers import AMS, record
+from tests.helpers import AMS, preview, record
 
 MONTH = ("2026-06-01", "2026-06-15")          # the fixed test clock is 15 June 2026
 
@@ -61,6 +62,60 @@ def test_profit_moved_from_the_work_account_is_received_once(world):
     assert dashboard(conn, AMS, now, *MONTH, account="Test Savings").income_eur == D("52")
     assert dashboard(conn, AMS, now, *MONTH, account="Test Card").income_eur == D("41")
     assert dashboard(conn, AMS, now, *MONTH).income_eur == D("93")                                # 41 + 52
+
+
+def test_own_money_coming_back_from_work_is_not_profit(world):
+    conn, now = world
+    acc.update_account(conn, "Test Main Bank", kind="work")
+    back = T(type="transfer", amount_eur=D("88"), account="Test Main Bank", to_account="Test Card", tags=["own-money"])
+    assert "Counts as: your own money" in preview(conn, now, back).transactions[0].summary
+    assert "Counts as: profit" in preview(conn, now, back.model_copy(update={"tags": []})).transactions[0].summary
+    tid = record(conn, now, T(type="transfer", amount_eur=D("88"), account="Test Card", to_account="Test Main Bank"), back).transaction_ids[1]
+    received = lambda: dashboard(conn, AMS, now, *MONTH, account="Test Card").income_eur  # noqa: E731
+    assert received() == D("0")
+    tx.update_transaction(conn, tid, AMS, now, tags=[])                          # marked by mistake: now it is profit
+    assert received() == D("88")
+
+
+def test_borrowing_from_the_work_account_and_paying_it_back_is_no_income_and_no_spending(world):
+    conn, now = world
+    acc.update_account(conn, "Test Main Bank", kind="work")
+    loan = T(type="transfer", amount_eur=D("61"), account="Test Main Bank", to_account="Test Card", category="Test Loans Zeta")
+    assert "Counts as: a loan" in preview(conn, now, loan).transactions[0].summary
+    out, _ = record(conn, now, loan, T(type="transfer", amount_eur=D("61"), account="Test Card", to_account="Test Main Bank",
+                                       category="Test Loans Zeta")).transaction_ids
+    d = dashboard(conn, AMS, now, *MONTH, account="Test Card")
+    assert (d.received_eur, d.borrowed_eur, d.spending_eur, d.hero.balance_eur) == (D("0"), D("61"), D("0"), D("150"))
+    tx.update_transaction(conn, out, AMS, now, category="")                      # it was profit after all
+    assert dashboard(conn, AMS, now, *MONTH, account="Test Card").income_eur == D("61")
+
+
+def test_received_and_borrowed_tell_a_returned_loan_from_a_new_one(world):
+    conn, now = world
+    loans = dict(category="Test Loans Zeta", account="Test Card")
+    card = lambda: dashboard(conn, AMS, now, *MONTH, account="Test Card")  # noqa: E731
+    record(conn, now, T(amount_eur=D("35"), merchant="Sam", **loans), T(type="income", amount_eur=D("12"), account="Test Card"))
+    record(conn, now, T(type="income", amount_eur=D("35"), merchant=" sam ", **loans))           # Sam gives it back
+    assert (card().received_eur, card().borrowed_eur, card().income_eur) == (D("47"), D("0"), D("12"))
+    record(conn, now, T(amount_eur=D("10"), merchant="Sam", **loans), T(type="income", amount_eur=D("64"), merchant="Sam", **loans))
+    assert (card().received_eur, card().borrowed_eur) == (D("57"), D("54"))                       # 10 was Sam's debt, 54 is new
+    record(conn, now, T(amount_eur=D("54"), merchant="Sam", **loans), T(type="income", amount_eur=D("8"), merchant="Kim", **loans))
+    assert (card().received_eur, card().borrowed_eur) == (D("57"), D("62"))                       # paid back; Kim's 8 is borrowed
+    assert sum(d.income_eur for d in card().days) == D("57") and sum(d.income_eur for d in card().series) == D("12")
+    everything = dashboard(conn, AMS, now, *MONTH)
+    assert (everything.received_eur, everything.borrowed_eur) == (D("57"), D("62"))
+
+
+def test_a_dollar_payout_is_the_same_amount_everywhere(world):
+    conn, now = world
+    conn.execute("INSERT INTO fx_rates (day, base, quote, rate, source) VALUES ('2026-06-15', 'USD', 'EUR', 0.9, 'test') ON CONFLICT DO NOTHING")
+    acc.add_account(conn, name="Test Dollar Desk", description=None, unit="USD", opening_amount_eur=D("900"), opening_units=None,
+                    opening_date=None, opening_time=None, default_for=None, price_ref=None, tz=AMS, now=now, kind="work")
+    pay = dict(type="transfer", currency="USD", account="Test Dollar Desk", to_account="Test Card")
+    record(conn, now, T(amount=D("100"), to_amount=D("87"), **pay))                               # 90 at the rate, 87 arrived
+    assert dashboard(conn, AMS, now, *MONTH).income_eur == dashboard(conn, AMS, now, *MONTH, account="Test Card").income_eur == D("87")
+    record(conn, now, T(amount=D("50"), to_amount=D("44"), category="Test Loans Zeta", **pay))
+    assert dashboard(conn, AMS, now, *MONTH, account="Test Card").borrowed_eur == D("44")
 
 
 def test_rows_carry_their_sign_and_look(world):

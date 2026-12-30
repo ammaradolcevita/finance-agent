@@ -77,6 +77,13 @@ def test_a_plan_is_filled_in_like_an_expense():
     assert "${v.title}" not in form and "${v.note}" not in form           # typed text always goes through esc()
 
 
+def test_the_page_and_the_server_use_the_same_own_money_tag():
+    from app.services.accounts import OWN_MONEY_TAG
+    html = server.APP_HTML
+    assert f'const OWN_MONEY = "{OWN_MONEY_TAG}"' in html
+    assert "meanings(v)" in html.split("function renderForm(s)")[1].split("function readForm")[0]
+
+
 def test_home_is_short_in_the_chat():
     html = server.APP_HTML
     home = html.split("function renderHome(d)")[1].split("function renderInsights")[0]

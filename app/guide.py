@@ -2,7 +2,8 @@
 
 - TOPICS: plain text per topic.
 - RECIPES: worked examples of recording. tests/test_guide.py really previews and saves every one of them and checks
-  the balance, the spending and the income, so the handbook can't promise something the server can't do.
+  the balance, the spending, the income and what the app's card shows, so the handbook can't promise something the server
+  can't do. The table in the topic what_counts is made from them.
 
 Public file: all names and amounts are made up.
 """
@@ -21,10 +22,13 @@ class Recipe:
     card: str = "0"            # what changes on "Card" (the everyday euro account)
     spending: str = "0"        # what it adds to spending, in euros
     income: str = "0"          # what it adds to income, in euros
+    received: str = "0"        # what it adds to "received" on the card of the everyday account in the app
+    borrowed: str = "0"        # and to "borrowed" ("spent" there = spending)
     needs: list[dict] = field(default_factory=list)      # records that must exist first (for the test only)
 
 
 LENT = {"type": "expense", "amount": "30", "category": "Loans", "merchant": "Sam", "account": "Card"}
+BORROWED = {"type": "transfer", "amount": "60", "account": "Desk", "to_account": "Card", "category": "Loans"}
 
 RECIPES = [
     Recipe("recording", "Coffee and a cake for 6.40, no separate prices known",
@@ -37,13 +41,23 @@ RECIPES = [
            card="-5.50", spending="5.50"),
     Recipe("recording", "The shop gave 5 back for something returned",
            [{"type": "refund", "amount": "5", "category": "Cafe", "account": "Card"}], card="5", spending="-5"),
+    Recipe("recording", "Paid the rent of 90",
+           [{"type": "expense", "amount": "90", "category": "Rent", "account": "Card"}], card="-90", spending="90"),
+    Recipe("recording", "The salary of 300 came in",
+           [{"type": "income", "amount": "300", "category": "Salary", "account": "Card"}], card="300", income="300", received="300"),
     Recipe("transfers_and_loans", "Moved 20 to savings",
            [{"type": "transfer", "amount": "20", "account": "Card", "to_account": "Savings"}], card="-20"),
+    Recipe("transfers_and_loans", "Took 25 back from savings",
+           [{"type": "transfer", "amount": "25", "account": "Savings", "to_account": "Card"}], card="25"),
     Recipe("transfers_and_loans", "Lent Sam 30", [LENT], card="-30"),
     Recipe("transfers_and_loans", "Sam gave the 30 back",
-           [{"type": "income", "amount": "30", "category": "Loans", "merchant": "Sam", "account": "Card"}], card="30", needs=[LENT]),
+           [{"type": "income", "amount": "30", "category": "Loans", "merchant": "Sam", "account": "Card"}], card="30", received="30",
+           needs=[LENT]),
+    Recipe("transfers_and_loans", "Sam owed 30 and now gives 70",
+           [{"type": "income", "amount": "70", "category": "Loans", "merchant": "Sam", "account": "Card"}], card="70", received="30",
+           borrowed="40", needs=[LENT]),
     Recipe("transfers_and_loans", "Borrowed 50 from Kim",
-           [{"type": "income", "amount": "50", "category": "Loans", "merchant": "Kim", "account": "Card"}], card="50"),
+           [{"type": "income", "amount": "50", "category": "Loans", "merchant": "Kim", "account": "Card"}], card="50", borrowed="50"),
     Recipe("transfers_and_loans", "Paid Kim the 50 back",
            [{"type": "expense", "amount": "50", "category": "Loans", "merchant": "Kim", "account": "Card"}], card="-50"),
     Recipe("transfers_and_loans", "I paid the whole dinner of 60, my share is 20, Sam owes me 40",
@@ -53,6 +67,13 @@ RECIPES = [
     Recipe("transfers_and_loans", "Sam paid the dinner, my share is 20 and I pay it back now",
            [{"type": "expense", "amount": "20", "category": "Cafe", "account": "Card",
              "context": "dinner with Sam, my share"}], card="-20", spending="20"),
+    Recipe("work_and_value", "Took 45 of profit from the work account to the card",
+           [{"type": "transfer", "amount": "45", "account": "Desk", "to_account": "Card"}], card="45", received="45"),
+    Recipe("work_and_value", "Put 80 into the work account last week, now takes the same 80 back",
+           [{"type": "transfer", "amount": "80", "account": "Desk", "to_account": "Card", "tags": ["own-money"]}], card="80"),
+    Recipe("work_and_value", "Needed money, borrowed 60 from the work account for the card", [BORROWED], card="60", borrowed="60"),
+    Recipe("work_and_value", "Put the borrowed 60 back into the work account",
+           [{"type": "transfer", "amount": "60", "account": "Card", "to_account": "Desk", "category": "Loans"}], card="-60", needs=[BORROWED]),
     Recipe("dollars_and_coins", "Paid 10 dollars with the euro card; the bank took 9.40 euros",
            [{"type": "expense", "amount": "10", "currency": "USD", "amount_eur": "9.40", "category": "Cafe",
              "account": "Card"}], card="-9.40", spending="9.40"),
@@ -89,6 +110,7 @@ OWN ACCOUNTS, LOANS, SHARED BILLS
   got it back = income, borrowed = income, paid it back = expense. None of them counts as spending or income.
 - Who owes what: find_transactions with that category (and the person as text), then add up by direction. The spending and
   income views leave loans out.
+- Use one spelling per person: the app tells a debt coming back from new borrowed money by the name (topic what_counts).
 - Shared bill, the user paid everything: two records in one preview, their own share in the real category and the rest as
   a loan to the others. Recording only the share would leave the balance higher than the bank shows.
 - Shared bill, someone else paid: nothing left the account yet. Record the share when the user pays it back.""",
@@ -111,9 +133,47 @@ WORK ACCOUNT AND ACCOUNT VALUES
   category for losses yet: propose one first.
 - "My account is worth X now" for a savings or investment account without coins = revaluation with new_value_eur, given in
   the ACCOUNT'S OWN currency (dollars for a dollar account). Use one way per account, not both, or the profit counts twice.
-- Totals from accounts_overview, analysis_context and v_spending include the work account; the app's "All accounts" screen
-  leaves it out. There, "received" counts a transfer from the work account to any other own account (not a loan) as
-  "Profit from ...": the user took the profit home. It stays one transfer in the records. If there are work records in the period, show them apart and say so.""",
+- Money moved from the work account to any other own account (everyday, savings, coins) is one transfer. The app shows it as
+  received, "Profit from ...": the user took the profit home. Two exceptions: a loan (loans category), and the user's OWN
+  money coming back, which they had put into the work account earlier: tag own-money.
+- Which one is it? Only the user knows. "Withdrew", "took my profit", nothing said = profit, no question needed. "Took my
+  money back", "returned my deposit" = own-money. "Borrowed from my work account", "I will put it back" = a loan from
+  themselves: the loans category; putting it back = a transfer the other way with the same category. Still owed = out minus
+  back (find_transactions with that category). Partly both = two transfers. If they put money in a short time ago and now
+  the same amount comes back, ask one short question. The preview says how it counts: show that line.
+- Marked wrong? update_transaction: the whole tags list (it replaces the old one) with or without own-money; category = the
+  loans category, or "" to take it off a transfer.
+- Money put INTO the work account is a plain transfer: neither spending nor a loss.
+- The tag shows in find_transactions, not in the run_query views.
+- What the app and the chat tools count, and why they can differ: topic what_counts.""",
+    "what_counts": """\
+WHAT SHOWS UP WHERE (when the user asks "why does it say...", "is this in spent?", "where did this money come from?")
+The app's card of an account shows, for the chosen period:
+- spent = purchases minus refunds. The rent is in it, in full.
+- received = income + profit taken home from the work account + lent money that came back.
+- borrowed = money that has to go back, from a person or from the user's own work account. Shown only when there was any.
+  It is what was borrowed IN that period, not what is owed now: borrowed and paid back in the same month still shows. Owed
+  now: find_transactions with the loans category, add up per person.
+- In none of them: moving own money (to or from savings, own money back from work), lending, paying a loan back. These change
+  the balance and are in the list.
+The kind of the category decides:
+- regular = everyday spending: in spent, and it takes money from its day on the month map.
+- structural = a fixed cost, the rent: in spent, but not one day's spending on the map. Example: 1500 on the 1st, 30 days
+  ahead = 50 a day; the rent of 900 leaves 600 = 20 a day. As everyday spending it would be one huge hole instead.
+- excluded = loans: neither spent nor income.
+Debt coming back or a new loan? The app follows every person by the name on the record. Money from somebody who owes the user
+is their debt coming back (received); more than that, or from somebody who owes nothing, is borrowed. It only works if the loan
+was recorded, with the same name. "Borrowed" shown for money a friend returned = the lending was never recorded, or the
+name differs: offer to add or fix that record.
+On the month map (the everyday account): money that comes in or goes out without being everyday spending (income, rent,
+transfers, loans) is shared over the days left and marked on its day; tapping the day names the source.
+Where the numbers differ, and both are right:
+- Insights in the app and v_income count only earned money: no loans, also not lent money that came back.
+- accounts_overview, analysis_context and v_spending include the work account: its profit counts when it is made, so taking it
+  home adds nothing. The app's "All accounts" leaves the work account out and counts what came home. For ONE account these
+  tools show profit taken home as money moved, the app calls it received. Show work records apart and say so.
+- A period with records from before the account's opening balance: they are in spent and received, but the balance started
+  later, so start + in - out is not the balance there.""",
     "fixing": """\
 FIXING THINGS
 - Find it first: find_transactions. Show old and new, get a yes, then update_transaction (amount in the account's own
@@ -151,7 +211,7 @@ CAN I AFFORD IT, WILL IT LAST
 3. Add what the user tells you (food at home, a trip) and label it as your estimate.
 "How much today", "how is my month going", "what is my buffer": month_map. What it calls buffer is not spent yet, not saved:
 it covers bigger days. When a month is over, the app asks how much of what is left goes to savings (0 is fine); in the
-chat: month_map shows it in `closing`, close_month saves the user's answer.
+chat: month_map shows it in `closing`, close_month saves the user's answer. If that transfer is deleted, the question comes back.
 Answer with yes or no first, then the two or three numbers behind it.""",
     "plans_goals_notes": """\
 PLANS, GOALS, NOTES (each only after showing it and getting a yes)
@@ -180,7 +240,8 @@ HOW THE APP IS BUILT
   purchase) or notes (an account); future payments = plans; monthly aims = goals.
 FREELY: read, calculate, compare, estimate (labelled), prepare previews, open the app (open_app), propose improvements.
 ONLY AFTER A YES: save_draft, update_transaction, void_transaction, add_category, update_category, merge_categories,
-add_account, update_account, save_planned_payment, mark_planned_payment_paid, save_goal, mark_goal_day, repeat_goals, save_note.
+add_account, update_account, save_planned_payment, mark_planned_payment_paid, save_goal, mark_goal_day, repeat_goals,
+save_note, close_month.
 IMPOSSIBLE: move real money, see the bank, delete for good, send reminders, see what the user does in the app screen, edit a
 product of a saved record, remember a rule by itself.
 GOOD IMPROVEMENTS TO OFFER (one per chat): a missing category description, records left in a catch-all category, a repeating
@@ -192,10 +253,18 @@ def _recipe_text(r: Recipe) -> str:
     return f"- {r.situation}\n  preview_transactions(transactions={json.dumps(r.transactions, ensure_ascii=False)})"
 
 
+def _what_counts() -> str:
+    """One line per worked example: what it does to the everyday account's card. Tested like the examples themselves."""
+    return "\n".join(f"- {r.situation}: balance {r.card}, spent {r.spending}, received {r.received}, borrowed {r.borrowed}"
+                     for r in RECIPES)
+
+
 def guide(topic: str) -> str:
     """The text of one topic, with its worked examples (made-up names: use the user's own accounts and categories)."""
     examples = [_recipe_text(r) for r in RECIPES if r.topic == topic]
     text = TOPICS[topic]
+    if topic == "what_counts":
+        text += "\n\nEVERY CASE, on the card of the everyday account (made-up names and amounts)\n" + _what_counts()
     if examples:
         text += "\n\nEXAMPLES (made-up names; use the user's own accounts and categories)\n" + "\n".join(examples)
     return text

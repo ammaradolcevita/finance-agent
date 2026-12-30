@@ -25,7 +25,7 @@ from psycopg.types.json import Jsonb
 from app.errors import UserError
 from app.models import (FindOut, ItemOut, ItemPreview, PreviewOut, SaveOut, TransactionIn, TransactionOut, TxPreview,
                         UpdateOut, VoidOut)
-from app.services.accounts import AccountRow, active_accounts, balance_at, opening_moment
+from app.services.accounts import OWN_MONEY_TAG, AccountRow, active_accounts, balance_at, opening_moment, transfer_meaning
 from app.services import fx
 from app.services.fx import CURRENCIES
 from app.services.dates import check_when, in_words, resolve_when
@@ -331,12 +331,25 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
         "category_name": category.name if category else None,
         "merchant": t.merchant, "context": context,
         "tags": sorted({tag.strip().lower() for tag in t.tags if tag.strip()}),
+        "counts_as": _counts_as(t, account, to_account, category),
         "units": str(units) if units is not None else None, "unit": unit,
         "stated_balance_eur": str(stated) if stated is not None else None,
         "balance_at_preview": str(balance_then) if balance_then is not None else None,
         "source": t.source,
         "items": items, "items_check": items_check,
     }
+
+
+COUNTS_AS = {"loan": "a loan, not received money", "own": "your own money coming back, not profit",
+             "profit": "profit taken home (if it is your own money coming back, say so)"}
+
+
+def _counts_as(t: TransactionIn, account: AccountRow, to_account: AccountRow | None, category: CategoryRow | None) -> str | None:
+    """Money leaving the work account: the preview says how it counts, so the user can correct it before saving."""
+    if t.type != "transfer" or not to_account or account.kind != "work" or to_account.kind == "work":
+        return None
+    return COUNTS_AS[transfer_meaning(account.kind, to_account.kind, bool(category and category.kind == "excluded"),
+                                      OWN_MONEY_TAG in {tag.strip().lower() for tag in t.tags})]
 
 
 def _items(t: TransactionIn, amount: Decimal, currency: str, notes: "_Notes") -> tuple[list[dict], str | None]:
@@ -444,6 +457,8 @@ def _summary(p: dict, tz: ZoneInfo) -> str:
                 price += f" (saved {Decimal(str(i['discount_eur'])):.2f} {sym})"
             lines.append(f"  • {i.get('name_clean') or i['name_raw']}{amount_txt} — {price}")
         lines.append(f"  {p['items_check']}")
+    if p.get("counts_as"):
+        lines.append(f"Counts as: {p['counts_as']}")
     if p["type"] in ("expense", "refund", "income"):
         context = p.get("context")
         lines.append(f'Context (your words): "{context}"' if context else "Context: none")
@@ -783,7 +798,10 @@ def update_transaction(conn: psycopg.Connection, transaction_id: int, tz: ZoneIn
             warnings.append(f"This receipt's items add up to {Decimal(items_total):.2f} €, which no longer matches "
                             f"the new total {amount_eur:.2f} €.")
 
-    if category is not None:
+    if category is not None and not category.strip() and type_ == "transfer":       # a transfer needs none: "" takes it off
+        if old_cat is not None:
+            changes["category_id"] = (old_cat, None)
+    elif category is not None:
         if type_ in ("opening",):
             raise UserError("invalid_category", "An opening balance has no category.")
         cat_id, _ = _exact_active(conn, "categories", category)
