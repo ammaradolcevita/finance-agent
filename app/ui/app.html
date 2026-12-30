@@ -829,7 +829,16 @@ function renderOverview(d) {
 const MODULES = [];
 const modCall = (hook, start, join) => MODULES.reduce((all, m) => { try { return m[hook] ? join(all, m[hook](all)) : all; } catch (e) { console.warn("module", hook, e); return all; } }, start);
 const modHtml = (hook) => modCall(hook, "", (a, b) => a + b);
+/* In the chat Home shows only the newest records, so the chat below isn't far away; "Show more" opens the rest. A day is never cut. */
+const HOME_ROWS = 10, foldKey = () => [S.account, S.from, S.to].join("|");
+function foldRows(list) {
+  if (S.host.displayMode === "fullscreen" || S.unfolded === foldKey()) return list;
+  let n = Math.min(HOME_ROWS, list.length);
+  while (n && n < list.length && list[n].day === list[n - 1].day) n++;
+  return list.slice(0, n);
+}
 function renderHome(d) {
+  const all = modCall("list", d.transactions, (a, b) => b), rows = foldRows(all);
   const h = d.hero, s = d.safe_to_spend, work = currentKind() === "work";
   const neg = h.balance_eur != null && String(h.balance_eur).startsWith("-");
   const coins = h.coins.map(c => `${c.units} ${c.unit}`).join(", ");
@@ -849,8 +858,8 @@ function renderHome(d) {
   ${work ? workGoalCard() : ""}
   ${modHtml("home")}
   <div class="add-wrap"><button class="add-btn" id="add">＋ Add</button></div>
-  ${modHtml("aboveList")}${renderList(modCall("list", d.transactions, (a, b) => b), d, { empty: modHtml("empty") })}
-  ${d.has_more ? `<button class="more" id="more">Show more</button>` : ""}`;
+  ${modHtml("aboveList")}${renderList(rows, d, { empty: modHtml("empty") })}
+  ${rows.length < all.length ? `<button class="more" id="unfold">Show more</button>` : d.has_more ? `<button class="more" id="more">Show more</button>` : ""}`;
 }
 
 /* One quiet line: how much a day so the balance lasts until the end of the month (or the user's own plan), and the days left. */
@@ -987,6 +996,7 @@ function bindMain() {
   on("#add", () => openForm());
   on("#add-empty", () => openForm());
   on("#retry", () => load());
+  on("#unfold", () => { S.unfolded = foldKey(); render(); });
   on("#more", () => { S.limit += 150; load({ quiet: true }); });
   on("#ask-period", () => ask(`Look at my ${S.insight === "spending" ? "spending" : "income"}${S.account ? " on " + S.account : ""} for ${rangeLabel(S.data.date_from, S.data.date_to)} and tell me what stands out and what I could do better.`));
   on("#full", async () => { try { const r = await Bridge.request("ui/request-display-mode", { mode: "fullscreen" }); S.host.displayMode = r.mode; render(); } catch {} });

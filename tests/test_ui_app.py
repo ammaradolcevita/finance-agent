@@ -77,6 +77,13 @@ def test_a_plan_is_filled_in_like_an_expense():
     assert "${v.title}" not in form and "${v.note}" not in form           # typed text always goes through esc()
 
 
+def test_home_is_short_in_the_chat():
+    html = server.APP_HTML
+    home = html.split("function renderHome(d)")[1].split("function renderInsights")[0]
+    assert "foldRows(all)" in home and 'id="unfold"' in home and 'on("#unfold"' in html
+    assert 'displayMode === "fullscreen"' in html.split("function foldRows(list)")[1].split("function renderHome")[0]
+
+
 def test_period_defaults_to_this_month_and_stops_today():
     today = date(2026, 12, 19)
     assert period(None, None, today) == (date(2026, 12, 1), today)
