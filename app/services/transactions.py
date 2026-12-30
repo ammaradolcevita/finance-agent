@@ -299,6 +299,11 @@ def _normalize(conn: psycopg.Connection, t: TransactionIn, accounts: list[Accoun
             (account.id, t.type, euros, category.id if category else None, when)).fetchone()
         if dup:
             notes.warn(f"Possible duplicate of transaction #{dup[0]} (same amount, category and day).")
+    if t.type == "expense" and PLANNED_TAG not in t.tags:
+        planned = _planned_warning(conn, t, account.id, euros, category.id if category else None,
+                                   when.astimezone(tz).date())
+        if planned:
+            notes.warn(planned)
 
     # 8. Products and the extra context of the purchase.
     items, items_check = _items(t, amount, typed_cur, notes)
@@ -363,6 +368,38 @@ def _items(t: TransactionIn, amount: Decimal, currency: str, notes: "_Notes") ->
 
 
 _AMOUNT_IN_TEXT = re.compile(r"\d+[.,]\d{2}\b")
+
+
+PLANNED_TAG = "planned"     # marks an expense that recorded itself from a planned payment (autoplan.py)
+NEAR_DAYS = 3
+
+
+def _planned_warning(conn: psycopg.Connection, t: TransactionIn, account_id: int, euros: Decimal | None,
+                     category_id: int | None, day: date) -> str | None:
+    """Is this purchase a planned payment that already recorded itself, or one that soon will? It looks a few days
+    around, by name, or by the same amount and category. Only a warning: the user knows best."""
+    said = [x.casefold() for x in [t.merchant, *(i.name_clean or i.name_raw for i in t.items)] if x]
+
+    def same(title: str | None, amount: Decimal, category: int | None) -> bool:
+        name = (title or "").casefold()
+        return (amount == euros and category == category_id) or (
+            len(name) > 2 and any(name in s or (len(s) > 2 and s in name) for s in said))
+
+    start, end = day - timedelta(days=NEAR_DAYS), day + timedelta(days=NEAR_DAYS)
+    for tid, title, amount, category, on in conn.execute(
+            "SELECT id, merchant, amount_eur, category_id, occurred_at::date FROM transactions WHERE status = 'active' "
+            "AND type = 'expense' AND account_id = %s AND %s = ANY(tags) AND occurred_at::date BETWEEN %s AND %s "
+            "ORDER BY id DESC", (account_id, PLANNED_TAG, start, end)):
+        if same(title, amount, category):
+            return (f'"{title}" was already recorded by itself from Plans: #{tid}, {amount:.2f} on {on:%d %b}. Ask the user: '
+                    f"is this another purchase? If it is the same one, don't save this; fix #{tid} if the amount or day differs.")
+    for pid, title, amount, category, due in conn.execute(
+            "SELECT id, title, amount_eur, category_id, due_date FROM planned_payments WHERE status = 'active' "
+            "AND account_id = %s AND due_date BETWEEN %s AND %s ORDER BY due_date", (account_id, start, end)):
+        if same(title, amount, category):
+            return (f'This looks like the planned payment "{title}" (plan {pid}, {amount:.2f} on {due:%d %b}). Ask the user; if it '
+                    "is, after saving call mark_planned_payment_paid, otherwise it will be recorded again on its day.")
+    return None
 
 
 def _context(t: TransactionIn, notes: "_Notes") -> str | None:

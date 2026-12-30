@@ -67,6 +67,16 @@ def test_delete_in_the_app_goes_to_recently_deleted():
     assert "${v.title}" not in screen and "${v.sub}" not in screen      # user text always goes through esc()
 
 
+def test_a_plan_is_filled_in_like_an_expense():
+    html = server.APP_HTML
+    form = html.split("function renderPlanForm(s)")[1].split("function bindPlanForm")[0]
+    for here in ("pl-account", "pl-date", "pl-cat-open", "pl-title", "pl-note", "data-rep"):
+        assert here in form, here
+    save = html.split("function bindPlanForm(s)")[1].split("function renderPlanPay")[0]
+    assert save.index("Pick a category") < save.index('callTool("save_planned_payment", args)')
+    assert "${v.title}" not in form and "${v.note}" not in form           # typed text always goes through esc()
+
+
 def test_period_defaults_to_this_month_and_stops_today():
     today = date(2026, 12, 19)
     assert period(None, None, today) == (date(2026, 12, 1), today)

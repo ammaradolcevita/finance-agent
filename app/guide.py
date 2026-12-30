@@ -151,9 +151,10 @@ CAN I AFFORD IT, WILL IT LAST
 Answer with yes or no first, then the two or three numbers behind it.""",
     "plans_goals_notes": """\
 PLANS, GOALS, NOTES (each only after showing it and getting a yes)
-- Regular or future payment: save_planned_payment. Nothing is recorded as spent. When paid: record the expense as usual, then
-  mark_planned_payment_paid once, with the new transaction id. Known subscriptions = the planned list plus what the history
-  shows (run_query); name both.
+- Regular or future payment: save_planned_payment. It needs a category. On its day it is recorded as an ordinary expense by
+  itself (tag "planned"): never record it again. Paid earlier than planned: record it, then mark_planned_payment_paid once
+  with the new transaction id. Not bought after all: void the record. Known subscriptions = the planned list plus what the
+  history shows (run_query); name both.
 - Goals per account and month: save_goal, list_goals, mark_goal_day, repeat_goals (copies last month's).
 - Notes belong to an account: save_note, with dates for a trip or an unusual week, without dates for thoughts. A dated note
   explains only purchases inside its dates on that account.

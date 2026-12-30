@@ -282,7 +282,9 @@ def main() -> None:
 
     db.tx = shared_tx                     # every tool now uses the shared, temporary transaction
     from app import server
+    from app.services import autoplan
 
+    autoplan.AUTO_SINCE = datetime(2000, 1, 1).date()     # demo: plans record themselves from any day
     server.settings()
     seed_demo(conn, server._now())
     lock = asyncio.Lock()

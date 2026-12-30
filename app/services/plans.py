@@ -2,7 +2,8 @@
 
 - A plan has a next due date and repeats once, monthly or yearly. "The 31st" stays the 31st (anchor_day):
   in a shorter month it falls on the last day.
-- Paying a plan records a normal expense (through the usual preview + save) and then moves the plan on:
+- A plan is an ordinary expense whose day is known in advance. On its day it records itself (autoplan.py), or the
+  user pays it earlier by hand; both go through the usual preview + save. Then the plan moves on:
   a one-off becomes done, a monthly one moves a month, a yearly one a year.
 - Nothing is deleted: removing a plan sets its status to 'removed'.
 """
@@ -19,6 +20,7 @@ from app.services.audit import log_change
 
 REPEATS = ("once", "monthly", "yearly")
 ZERO = Decimal("0")
+AUTO_SINCE = date(2027, 1, 1)     # plans due from this day on record themselves; older ones wait for the user
 
 
 def add_months(d: date, months: int, anchor: int) -> date:
@@ -104,7 +106,7 @@ def save_plan(conn: psycopg.Connection, today: date, *, plan_id: int | None = No
               amount_eur: Decimal | None = None, due_date: str | None = None, repeat: str | None = None,
               account: str | None = None, category: str | None = None, note: str | None = None,
               remove: bool = False) -> PlanChangeOut:
-    """Add a plan (title, amount and due date needed) or change / remove an existing one (plan_id)."""
+    """Add a plan (title, amount, category and due date needed) or change / remove an existing one (plan_id)."""
     old = None
     if plan_id is not None:
         old = conn.execute("SELECT title, amount_eur, account_id, category_id, due_date, repeat, note, anchor_day, "
@@ -150,6 +152,8 @@ def save_plan(conn: psycopg.Connection, today: date, *, plan_id: int | None = No
         category_id = _id_of(conn, "categories", category, "AND (side IN ('expense', 'both') OR kind = 'excluded')") if category.strip() else None
     else:
         category_id = old[3] if old else None
+    if category_id is None:                       # on its day the plan records itself: nobody is there to ask
+        raise UserError("missing_category", "Which category? A plan needs one, like any expense.")
     note = (note.strip() or None) if note is not None else (old[6] if old else None)
 
     if old:
@@ -168,7 +172,8 @@ def save_plan(conn: psycopg.Connection, today: date, *, plan_id: int | None = No
         log_change(conn, "plan", pid, "create", {}, {"title": title, "amount_eur": amount, "due_date": due, "repeat": repeat})
         msg = f'Planned "{title}".'
     if due < today:
-        msg += " It is already overdue."
+        msg += " That day has passed" + (": it will be recorded as an expense with that date." if due >= AUTO_SINCE
+                                          else ": record it as paid, or change the date.")
     return PlanChangeOut(plan=_plan(conn.execute(SELECT + "WHERE pp.id = %s", (pid,)).fetchone(), today), message=msg)
 
 

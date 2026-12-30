@@ -39,6 +39,7 @@ from app.models import AnalysisOut, ChatContext, GuideOut, NoteChangeOut, NotesO
 from app.models import GoalChangeOut, GoalsOut, InvestmentOut, PlanChangeOut, PlansOut, SavingsOut, SearchOut, TrashOut, WorkOut
 from app.services import accounts as accounts_service
 from app.services import analysis as analysis_service
+from app.services import autoplan as autoplan_service
 from app.services import coins as coins_service
 from app.services import goals as goals_service
 from app.services import notes as notes_service
@@ -117,6 +118,18 @@ def _empty_old_trash() -> None:
         log.exception("trash: purge failed")
 
 
+def _record_due_plans() -> None:
+    """Planned payments whose day has come become expenses, before anything is shown or added (so a purchase the user
+    adds by hand meets the usual duplicate warning). In its own transaction: a failure never blocks the user."""
+    try:
+        with db.tx() as conn:
+            new_ids = autoplan_service.record_due(conn, settings().timezone, _now())
+        if new_ids:
+            log.info("plans: %d recorded", len(new_ids))
+    except Exception:
+        log.exception("plans: recording failed")
+
+
 # --- The in-chat app (MCP Apps) --------------------------------------------------------------------------
 # A tool can carry a link to a small web page (a `ui://` resource). Claude shows that page inside the chat;
 # the page then calls our tools through Claude (same connection, same token), never the internet directly.
@@ -180,6 +193,7 @@ def app_dashboard(date_from: str | None = None, date_to: str | None = None,
     last month's for comparison, chart series, category groups, list rows, quick-add categories, accounts
     and categories for one period and optional account. text / category narrow only the list (search)."""
     _empty_old_trash()
+    _record_due_plans()
     with db.tx() as conn:
         return dashboard_service.dashboard(conn, settings().timezone, _now(), date_from, date_to, account, limit,
                                            text, category)
@@ -272,6 +286,7 @@ def get_context() -> ChatContext:
     in the user's time zone, the accounts (what each is for, balance, defaults) and the categories (what belongs
     where)."""
     _empty_old_trash()
+    _record_due_plans()
     with db.tx() as conn:
         return context_service.get_context(conn, settings().timezone)
 
@@ -332,6 +347,7 @@ def preview_transactions(transactions: list[TransactionIn], replaces_draft_id: s
     transfer (account → to_account), opening, revaluation
     (give new_value_eur). Dates as YYYY-MM-DD (+ optional HH:MM) in the user's time zone; omit for now.
     If the user corrects something, preview again with replaces_draft_id."""
+    _record_due_plans()
     with db.tx() as conn:
         return tx_service.preview_transactions(conn, transactions, settings().timezone, _now(), replaces_draft_id)
 
@@ -565,6 +581,7 @@ def account_balance(account: str | None = None, date: str | None = None) -> list
 def list_planned_payments(account: str | None = None) -> PlansOut:
     """The planned payments still to pay (subscriptions, instalments, planned purchases), soonest first, with
     days left (negative = overdue) and what is still due this month and next month."""
+    _record_due_plans()
     with db.tx() as conn:
         return plans_service.list_plans(conn, _now().date(), account)
 
@@ -576,9 +593,9 @@ def save_planned_payment(title: str | None = None, amount_eur: Decimal | None = 
                          category: str | None = None, note: str | None = None, plan_id: int | None = None,
                          remove: bool = False) -> PlanChangeOut:
     """Add a planned payment (title, amount_eur, due_date YYYY-MM-DD; repeat once/monthly/yearly; account
-    defaults to the daily-expense account; category = an expense category), or change one (plan_id + the
-    fields to change), or take it off the list (plan_id + remove=true). Nothing is recorded as spent. Show the plan
-    and get a clear yes first."""
+    defaults to the daily-expense account; category = an expense category, required), or change one (plan_id + the
+    fields to change), or take it off the list (plan_id + remove=true). On its day it is recorded as an expense by
+    itself, so the user doesn't add it again. Show the plan and get a clear yes first."""
     with db.tx() as conn:
         return plans_service.save_plan(conn, _now().date(), plan_id=plan_id, title=title, amount_eur=amount_eur,
                                        due_date=due_date, repeat=repeat, account=account, category=category,
@@ -588,8 +605,9 @@ def save_planned_payment(title: str | None = None, amount_eur: Decimal | None = 
 @mcp.tool(annotations=ToolAnnotations(title="Planned payment paid"))
 @logged_tool
 def mark_planned_payment_paid(plan_id: int, transaction_id: int | None = None) -> PlanChangeOut:
-    """After the payment itself was recorded (preview_transactions → save_draft), link it here: a one-off
-    plan is done, a monthly or yearly one moves to its next date."""
+    """Only when the user paid BEFORE the planned day (on the day the plan records itself) or for an old overdue plan:
+    after recording the payment (preview_transactions → save_draft), link it here, so it isn't recorded again.
+    A one-off plan is done, a monthly or yearly one moves to its next date."""
     with db.tx() as conn:
         return plans_service.mark_paid(conn, _now().date(), plan_id, transaction_id)
 

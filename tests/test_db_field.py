@@ -71,7 +71,7 @@ def test_planned_payments_are_only_flags(world):
     conn, now = world
     before = _field(conn, now)
     plans.save_plan(conn, now.date(), title="Made-up lenses", amount_eur=D("25"), account="Test Card",
-                    due_date="2026-06-20", repeat="once")
+                    due_date="2026-06-20", repeat="once", category=G)
     f = _field(conn, now)
     assert [(x.day, x.title, x.amount) for x in f.flags] == [(20, "Made-up lenses", D("25.00"))]
     assert (f.per_day, f.buffer, f.days) == (before.per_day, before.buffer, before.days)

@@ -882,6 +882,7 @@ function rowView(t) {
   if (t.type === "revaluation") title = `Value update · ${t.account}`;
   if (t.merchant && t.merchant.toLowerCase() !== String(t.category || "").toLowerCase()) sub.push(t.merchant);
   if (t.items_text) sub.push(t.items_text);                 // what was bought
+  if (t.tags.includes("planned")) sub.push("from Plans");   // recorded by itself on its day
   if (t.context) sub.push(t.context);                       // why (the user's words)
   if (!t.items_text && !t.context && t.original_note) sub.push(t.original_note);   // older records: original text
   if (!t.counts && (t.type === "expense" || t.type === "income")) sub.push("not counted");
@@ -1716,7 +1717,7 @@ function renderPlans() {
   const row = (p) => `<div class="row" style="cursor:default">
       <button class="pay" data-pay="${p.id}" aria-label="Pay ${esc(p.title)}">✓</button>
       <button class="mid" data-plan="${p.id}" style="text-align:left"><div class="title">${esc(p.title)}</div>
-        <div class="sub"><span class="${p.days_left <= 3 ? "due" : ""}">${esc(whenText(p.days_left, p.due_date))}</span>${REPEAT_LABEL[p.repeat] ? " · " + REPEAT_LABEL[p.repeat] : ""}${p.category ? " · " + esc(p.category) : ""}</div></button>
+        <div class="sub"><span class="${p.days_left <= 3 ? "due" : ""}">${esc(whenText(p.days_left, p.due_date))}</span>${REPEAT_LABEL[p.repeat] ? " · " + REPEAT_LABEL[p.repeat] : ""}${p.category ? " · " + esc(p.category) : " · add a category"}</div></button>
       <span class="amt">${esc(money(p.amount_eur))}</span></div>`;
   return `
   <div class="card sum-card">
@@ -1730,36 +1731,43 @@ function renderPlans() {
   <div class="add-wrap"><button class="add-btn" id="plan-new">＋ Plan a payment</button></div>`;
 }
 function openPlanForm(p) {
-  const v = p ? { title: p.title, amount: String(p.amount_eur).replace(".", ","), date: p.due_date, repeat: p.repeat, category: p.category || "", note: p.note || "" }
-              : { title: "", amount: "", date: todayISO(), repeat: "monthly", category: "", note: "" };
+  const v = p ? { title: p.title, amount: String(p.amount_eur).replace(".", ","), date: p.due_date, repeat: p.repeat, account: p.account, category: p.category || "", note: p.note || "" }
+              : { title: "", amount: "", date: todayISO(), repeat: "once", account: S.account || defaultAccount("expense"), category: "", note: "" };
   open({ kind: "plan-form", v, original: p || null });
 }
+/* the same as adding an expense, only the day is in the future: on that day it is recorded by itself */
 function renderPlanForm(s) {
-  const v = s.v;
+  const v = s.v, day = v.date === todayISO() ? "Today" : fmt(v.date, { weekday: "short", day: "numeric", month: "short" });
+  const quick = !v.category ? (S.data.quick_categories || []).slice(0, 4) : [];
   return sheetTop(s.original ? "Edit plan" : "Plan a payment") + `
   ${s.error ? `<div class="msg err">${esc(s.error)}</div>` : ""}
-  <div class="amount-in"><div class="wrap"><span class="sign">€</span><input id="pl-amount" inputmode="decimal" placeholder="0,00" value="${esc(v.amount)}" aria-label="Amount"></div></div>
-  <div class="card fields">
-    <div class="field"><label for="pl-title">Name</label><input id="pl-title" placeholder="Coffee machine" value="${esc(v.title)}" ${s.original ? "" : "autofocus"}></div>
-    <div class="field"><label for="pl-date">Due</label><input id="pl-date" type="date" value="${esc(v.date)}"></div>
-    <div class="field"><label for="pl-repeat">Repeats</label><select id="pl-repeat">${[["once", "Once"], ["monthly", "Every month"], ["yearly", "Every year"]].map(([k, l]) => `<option value="${k}" ${v.repeat === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-    <div class="field"><label for="pl-cat">Category</label><select id="pl-cat">${catOptions(v.category, "None", "expense")}</select></div>
-    <div class="field stack"><label for="pl-note">Note</label><textarea id="pl-note" rows="2">${esc(v.note)}</textarea></div>
+  <div class="amount-in"><div class="wrap"><span class="sign">${MINUS} ${SYM[acctCur(v.account)] || "€"}</span><input id="pl-amount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(v.amount)}" aria-label="Amount"></div>
+    <div class="fctx"><span>from</span><span class="tap">${esc(v.account || "Choose")}<i>▾</i><select id="pl-account" aria-label="Account">${acctOptions(v.account, true)}</select></span>
+      <span class="tap">${esc(day)}<i>▾</i><input id="pl-date" type="date" value="${esc(v.date)}" aria-label="Date"></span></div></div>
+  <div class="flines">
+    <button class="fline ${quick.length ? "fcat" : ""}" id="pl-cat-open"><span>Category</span><span>${v.category ? `${icon(v.category, null, 26)} <b>${esc(v.category)}</b>` : ""} <span class="muted">›</span></span></button>
+    ${quick.length ? `<div class="fquick">${quick.map(c => `<button data-fcat="${esc(c)}">${icon(c, null, 26)}${esc(c)}</button>`).join("")}</div>` : ""}
+    <input class="ftext" id="pl-title" maxlength="80" placeholder="What is it" aria-label="What is it" value="${esc(v.title)}">
+    <textarea class="ftext" id="pl-note" rows="1" placeholder="Context" aria-label="Context">${esc(v.note)}</textarea>
   </div>
-  ${newCatBox(s, "expense")}
-  <div class="btns ${s.original ? "two" : ""}">${s.original ? `<button class="btn danger" id="pl-remove">Remove</button>` : ""}<button class="btn primary" id="pl-save" ${s.busy ? "disabled" : ""}>${s.busy ? "Saving…" : "Save"}</button></div>`;
+  <div class="seg small" style="margin-top:12px">${[["once", "Once"], ["monthly", "Every month"], ["yearly", "Every year"]].map(([k, l]) => `<button data-rep="${k}" class="${v.repeat === k ? "on" : ""}">${l}</button>`).join("")}</div>
+  <div class="btns ${s.original ? "two" : ""}">${s.original ? `<button class="btn danger" id="pl-remove">Remove</button>` : ""}<button class="btn primary" id="pl-save" ${s.busy ? "disabled" : ""}>${s.busy ? "Saving…" : "Save"}</button></div>
+  <div class="note">It is recorded by itself on that day.</div>`;
 }
 function bindPlanForm(s) {
-  const read = () => { for (const [k, id] of [["amount", "#pl-amount"], ["title", "#pl-title"], ["date", "#pl-date"], ["repeat", "#pl-repeat"], ["category", "#pl-cat"], ["note", "#pl-note"]]) { const el = q(id); if (el && el.value !== "__new") s.v[k] = el.value; } };
-  qa("input, select, textarea").forEach(el => el.addEventListener("change", read));
-  bindNewCat(s, "expense", (name) => { read(); s.v.category = name; render(); });
+  const read = () => { for (const [k, id] of [["amount", "#pl-amount"], ["title", "#pl-title"], ["date", "#pl-date"], ["account", "#pl-account"], ["note", "#pl-note"]]) { const el = q(id); if (el) s.v[k] = el.value; } if (!s.v.date) s.v.date = todayISO(); };
+  ["#pl-date", "#pl-account"].forEach(id => q(id).onchange = () => { read(); render(); });
+  q("#pl-cat-open").onclick = () => { read(); open({ kind: "cat-pick", form: s, side: "expense", edit: false }); };
+  qa("[data-fcat]").forEach(b => b.onclick = () => { read(); s.v.category = b.dataset.fcat; render(); });
+  qa("[data-rep]").forEach(b => b.onclick = () => { read(); s.v.repeat = b.dataset.rep; render(); });
   q("#pl-save").onclick = async () => {
     read(); s.error = null;
     const amount = cleanAmount(s.v.amount);
     if (!amount) { s.error = "Enter an amount, like 12,99"; return render(); }
-    if (!s.v.title.trim()) { s.error = "Give it a name"; return render(); }
-    const args = { title: s.v.title.trim(), amount_eur: amount, due_date: s.v.date, repeat: s.v.repeat, category: s.v.category, note: s.v.note };
-    if (s.original) args.plan_id = s.original.id; else args.account = S.account;
+    if (!s.v.category) { s.error = "Pick a category"; return render(); }
+    if (!s.v.title.trim()) { s.error = "Say what it is"; return render(); }
+    const args = { account: s.v.account, title: s.v.title.trim(), amount_eur: amount, due_date: s.v.date, repeat: s.v.repeat, category: s.v.category, note: s.v.note };
+    if (s.original) args.plan_id = s.original.id;
     s.busy = true; render();
     try { await callTool("save_planned_payment", args); S.screen = null; toast("Saved"); refresh(); }
     catch (e) { s.busy = false; s.error = e.message; render(); }

@@ -42,7 +42,7 @@ def test_monthly_plan_moves_on_when_paid_and_totals_count_it_twice(world):
     conn, now = world
     p = plans.save_plan(conn, TODAY, title="Test Music", amount_eur=D("10"), due_date="2026-06-30",
                         repeat="monthly", category="Test Groceries Alpha").plan
-    plans.save_plan(conn, TODAY, title="Test Coffee machine", amount_eur=D("89"), due_date="2026-08-03")
+    plans.save_plan(conn, TODAY, title="Test Coffee machine", amount_eur=D("89"), due_date="2026-08-03", category="Test Groceries Alpha")
     out = plans.list_plans(conn, TODAY)
     assert (out.this_month_left_eur, out.next_month_eur) == (D("10"), D("10"))      # August is not "next month"
     assert [x.days_left for x in out.plans] == [15, 49]
@@ -58,8 +58,8 @@ def test_the_31st_stays_the_31st(world):
 
 def test_one_off_plan_is_done_and_removed_plans_disappear(world):
     conn, _ = world
-    a = plans.save_plan(conn, TODAY, title="Test Shoes", amount_eur=D("60"), due_date="2026-06-20").plan
-    b = plans.save_plan(conn, TODAY, title="Test Gym", amount_eur=D("30"), due_date="2026-06-25").plan
+    a = plans.save_plan(conn, TODAY, title="Test Shoes", amount_eur=D("60"), due_date="2026-06-20", category="Test Groceries Alpha").plan
+    b = plans.save_plan(conn, TODAY, title="Test Gym", amount_eur=D("30"), due_date="2026-06-25", category="Test Groceries Alpha").plan
     plans.mark_paid(conn, TODAY, a.id)
     plans.save_plan(conn, TODAY, plan_id=b.id, remove=True)
     assert plans.list_plans(conn, TODAY).plans == []
@@ -68,7 +68,7 @@ def test_one_off_plan_is_done_and_removed_plans_disappear(world):
 def test_safe_to_spend_keeps_planned_money_aside(world):
     conn, now = world
     before = dashboard(conn, AMS, now, "2026-06-01", "2026-06-15").safe_to_spend
-    plans.save_plan(conn, TODAY, title="Test Insurance", amount_eur=D("32"), due_date="2026-06-28")
+    plans.save_plan(conn, TODAY, title="Test Insurance", amount_eur=D("32"), due_date="2026-06-28", category="Test Groceries Alpha")
     after = dashboard(conn, AMS, now, "2026-06-01", "2026-06-15").safe_to_spend
     assert after.planned_left_eur == D("32")
     assert after.per_day_eur == ((D("150") - D("32")) / 16).quantize(D("0.01"))
@@ -270,7 +270,7 @@ def test_plan_and_goal_changes_leave_a_trace_in_the_change_log(world):
         return [r[0] for r in conn.execute("SELECT action FROM change_log WHERE entity = %s AND entity_id = %s "
                                            "ORDER BY id", (entity, entity_id)).fetchall()]
 
-    p = plans.save_plan(conn, TODAY, title="Test Phone", amount_eur=D("20"), due_date="2026-06-28", repeat="monthly").plan
+    p = plans.save_plan(conn, TODAY, title="Test Phone", amount_eur=D("20"), due_date="2026-06-28", repeat="monthly", category="Test Groceries Alpha").plan
     plans.save_plan(conn, TODAY, plan_id=p.id, amount_eur=D("25"))
     plans.mark_paid(conn, TODAY, p.id)
     plans.save_plan(conn, TODAY, plan_id=p.id, remove=True)
