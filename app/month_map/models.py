@@ -28,6 +28,18 @@ class MapFill(BaseModel):
     amount: Decimal
 
 
+class Closing(BaseModel):
+    month: date
+    left: Decimal = Field(description="What the account held when the month ended")
+    savings: list[str] = Field(description="The savings accounts it can go to")
+
+
+class MonthClosedOut(BaseModel):
+    month: date
+    to_savings: Decimal
+    transaction_id: int | None = Field(None, description="The transfer; none for 0")
+
+
 class MonthMapOut(BaseModel):
     available: bool = Field(description="False: there is no map for this month (the balance wasn't known yet, or it is in the future)")
     account: str | None = None
@@ -45,4 +57,5 @@ class MonthMapOut(BaseModel):
     harvested: Decimal = Field(Decimal("0"), description="Moved to savings on the month's last day")
     days: list[MapDay] = Field(default_factory=list)
     fills: list[MapFill] = Field(default_factory=list, description="Which day's money covered which day's hole")
+    closing: Closing | None = Field(None, description="Last month is over and waits for the user's answer: how much goes to savings")
     planned: list[MapPlan] = Field(default_factory=list, description="Planned payments still to come this month: only a reminder")

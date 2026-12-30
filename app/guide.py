@@ -149,7 +149,8 @@ CAN I AFFORD IT, WILL IT LAST
 2. list_planned_payments: subtract what is still due this month.
 3. Add what the user tells you (food at home, a trip) and label it as your estimate.
 "How much today", "how is my month going", "what is my buffer": month_map. What it calls buffer is not spent yet, not saved:
-it covers bigger days, and what is left when the month ends can go to savings.
+it covers bigger days. When a month is over, the app asks how much of what is left goes to savings (0 is fine); in the
+chat: month_map shows it in `closing`, close_month saves the user's answer.
 Answer with yes or no first, then the two or three numbers behind it.""",
     "plans_goals_notes": """\
 PLANS, GOALS, NOTES (each only after showing it and getting a yes)

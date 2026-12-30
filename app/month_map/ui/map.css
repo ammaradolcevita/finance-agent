@@ -20,3 +20,12 @@
 .mm-two > div + div { border-left: 1px solid var(--line); padding-left: 14px; }
 .mm-two span, .mm-two small { display: block; font-size: 13px; color: var(--muted); }
 .mm-two b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mm-ask { border-top: 1px solid var(--line); padding-top: 12px; }
+.mm-ask > b { font-size: 16px; font-weight: 600; }
+.mm-ask small { display: block; font-size: 13px; color: var(--muted); }
+.mm-ask label { display: block; margin: 12px 0 6px; }
+.mm-ask select { font: inherit; color: var(--accent); background: transparent; border: 0; }
+.mm-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin-bottom: 8px; }
+.mm-row .btn { width: auto; padding: 0 20px; }
+.mm-ask .msg { margin: 0 0 8px; }
+.mm-row input { min-width: 0; font: inherit; font-size: 16px; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }

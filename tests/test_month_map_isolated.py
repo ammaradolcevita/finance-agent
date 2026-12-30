@@ -9,6 +9,7 @@ from app import server
 REPO = Path(__file__).resolve().parent.parent
 PLUGS = {"app/server.py", "app/guide.py", "app/ui/app.html", "scripts/ui_dev_host.py", "tests/test_get_context.py"}
 MAY_USE = {"app.db", "app.errors", "app.services.accounts", "app.services.plans", "app.month_map"}
+CLOSING_MAY_USE = {"app.models", "app.services.audit", "app.services.transactions"}      # only closing.py saves something
 
 
 def test_the_rest_of_the_app_does_not_know_it():
@@ -19,11 +20,13 @@ def test_the_rest_of_the_app_does_not_know_it():
     assert len(re.findall("month_map", (REPO / "app/ui/app.html").read_text(encoding="utf-8"))) == 1      # one comment
 
 
-def test_it_uses_only_a_few_parts_of_the_app_and_writes_nothing():
-    code = "".join(p.read_text(encoding="utf-8") for p in (REPO / "app/month_map").glob("*.py"))
-    used = {m for a, b in re.findall(r"^from (app[\w.]*) import (\w+)", code, re.M) for m in [f"app.{b}" if a == "app" else a]}
-    assert all(any(m == ok or m.startswith(ok + ".") for ok in MAY_USE) for m in used), used
-    assert not re.search(r"\b(INSERT|UPDATE|DELETE|CREATE|ALTER)\b", code)
+def test_it_uses_only_a_few_parts_of_the_app_and_has_no_writing_sql():
+    for p in (REPO / "app/month_map").glob("*.py"):
+        code = p.read_text(encoding="utf-8")
+        used = {m for a, b in re.findall(r"^from (app[\w.]*) import (\w+)", code, re.M) for m in [f"app.{b}" if a == "app" else a]}
+        allowed = MAY_USE | (CLOSING_MAY_USE if p.name == "closing.py" else set())
+        assert all(any(m == ok or m.startswith(ok + ".") for ok in allowed) for m in used), (p.name, used)
+        assert not re.search(r"\b(INSERT|DELETE|CREATE|ALTER)\b|(?<!FOR )\bUPDATE\b", code), p.name       # FOR UPDATE = a lock
 
 
 def test_the_page_works_with_and_without_it():
