@@ -1,8 +1,8 @@
 # MADE-UP example categories for demos and tests.
 # Your real categories live outside the repo (../private-data/categories.yaml).
 #
-# kind: regular    — everyday life (counts toward the daily average and the forecast)
-#       structural — one-off or fixed costs (rent, tickets, gifts); NOT in the daily average
+# kind: regular    — everyday life, also trips and gifts (in the forecast; takes money from its day on the month map)
+#       structural — a fixed cost, the rent: counts as spending, but not as one day's (not in the forecast)
 # type: expense | transfer  (transfer = moving money between your own accounts, not spending)
 
 categories:
@@ -13,6 +13,6 @@ categories:
   - {name: Household,      kind: regular,    type: expense}
   - {name: Health,         kind: regular,    type: expense}
   - {name: Rent,           kind: structural, type: expense}
-  - {name: Travel tickets, kind: structural, type: expense}
-  - {name: Gifts,          kind: structural, type: expense}
+  - {name: Travel tickets, kind: regular,    type: expense}
+  - {name: Gifts,          kind: regular,    type: expense}
   - {name: Savings,        kind: structural, type: transfer}
