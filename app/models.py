@@ -450,6 +450,44 @@ class TxRow(BaseModel):
     own_currency: str | None = Field(None, description="Currency of the account the record belongs to")
 
 
+class FieldDay(BaseModel):
+    day: int
+    plan: Decimal = Field(description="The height of this day's tower")
+    spent: Decimal
+    left: Decimal = Field(description="Coins on the day: kept (past), still to spend (today), waiting (future)")
+    hole: Decimal = Field(description="Spent above the plan and not filled by other days yet")
+
+
+class FieldFill(BaseModel):
+    from_day: int
+    to_day: int
+    amount: Decimal
+
+
+class FieldFlag(BaseModel):
+    plan_id: int
+    day: int
+    title: str
+    amount: Decimal
+
+
+class FieldOut(BaseModel):
+    """The coin field: this month of the everyday account, one tower per day (rules: services/field_rules.py)."""
+    month: date
+    first_day: int = Field(description="1, or the day the account was opened in this month")
+    today: int
+    last_day: int
+    per_day: Decimal
+    today_left: Decimal
+    buffer: Decimal = Field(description="Coins kept on past days")
+    hole: Decimal
+    outside_plan: Decimal = Field(description="Money the user's own plan doesn't use")
+    runs_out_on: int | None = Field(None, description="The plan is higher than the money: first day without a full tower")
+    days: list[FieldDay]
+    fills: list[FieldFill] = Field(description="Which day's coins filled which day's hole")
+    flags: list[FieldFlag] = Field(description="Planned payments from today to the end of the month: only a reminder")
+
+
 class TrashRow(TxRow):
     days_left: int = Field(description="Days until it is erased for good (1 = the last day)")
 

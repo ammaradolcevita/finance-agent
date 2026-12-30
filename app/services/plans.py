@@ -78,6 +78,16 @@ def planned_left(conn: psycopg.Connection, account_id: int, today: date) -> Deci
     return total
 
 
+def due_between(conn: psycopg.Connection, account_id: int, start: date, end: date) -> list[tuple[int, date, str, Decimal]]:
+    """(plan id, day, title, amount) of every planned payment due in the period, earliest first."""
+    out = []
+    for pid, title, amount, due, repeat, anchor in conn.execute(
+            "SELECT id, title, amount_eur, due_date, repeat, anchor_day FROM planned_payments "
+            "WHERE status = 'active' AND account_id = %s AND due_date <= %s", (account_id, end)):
+        out += [(pid, d, title, amount) for d in _occurrences(due, repeat, anchor, end) if d >= start]
+    return sorted(out, key=lambda x: (x[1], x[0]))
+
+
 def _id_of(conn: psycopg.Connection, table: str, name: str, extra: str = "") -> int:
     row = conn.execute(f"SELECT id FROM {table} WHERE lower(name) = lower(%s) AND is_active {extra}",  # fixed names
                        (name.strip(),)).fetchone()
