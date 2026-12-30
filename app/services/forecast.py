@@ -5,7 +5,7 @@
     projected       = average per day × days left after today
     expected end    = balance − projected
 
-Structural spending (rent, travel, unrecorded money) and loans are left out: they don't repeat daily.
+Structural spending (rent and other fixed costs) and loans are left out: they don't repeat daily.
 Claude adds the user's context (what's at home, plans, habits) on top, and labels its own estimates.
 """
 
@@ -84,7 +84,7 @@ def forecast_month(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, accoun
     projected = _cents(avg_per_day * days_left)
 
     notes = [f"Based on regular spending from {name} over {days_of_data} day(s) "
-             f"({window_from} – {today}); rent, travel, unrecorded money and loans are not included."]
+             f"({window_from} – {today}); rent and other fixed costs and loans are not included."]
     if days_of_data < FEW_DAYS:
         notes.append(f"Only {days_of_data} day(s) of data: this baseline is rough. It becomes reliable after a few "
                      "weeks of use.")

@@ -26,7 +26,7 @@ Views you can read (nothing else; one SELECT or WITH statement; 3 s; max 500 row
 - v_spending(id, occurred_at, day, account_id, category_id, category, parent_category, top_category,
   category_kind, amount_eur, merchant, note, tags, amount, context) — spending: expenses +, refunds −; loans
   never included. Use top_category for "how much on <parent>" (it covers the parent and its children).
-  category_kind: regular (everyday, in the forecast) or structural (rent, travel, unrecorded money).
+  category_kind: regular (everyday, in the forecast) or structural (rent and other fixed costs).
   context = the user's extra context about THIS ONE purchase (never about the day or the account; NULL = none
   given, which is normal: most purchases have none). note = the original free text of older records
   (products and reasons mixed); what was bought is in v_items.

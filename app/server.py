@@ -37,6 +37,7 @@ from app.models import (AccountChangeOut, AddAccountOut, BalanceOut, CategoryCha
                         TransactionIn, TransactionOut, TxType, UpdateOut, VoidOut)
 from app.models import AnalysisOut, ChatContext, GuideOut, NoteChangeOut, NotesOut
 from app.models import GoalChangeOut, GoalsOut, InvestmentOut, PlanChangeOut, PlansOut, SavingsOut, SearchOut, TrashOut, WorkOut
+from app.month_map import tools as month_map
 from app.services import accounts as accounts_service
 from app.services import analysis as analysis_service
 from app.services import autoplan as autoplan_service
@@ -147,7 +148,7 @@ def _with_logos(html: str) -> str:
     return html.replace("/*LOGOS*/{}", json.dumps(logos))
 
 
-APP_HTML = _with_logos((UI_DIR / "app.html").read_text(encoding="utf-8"))
+APP_HTML = month_map.into_page(_with_logos((UI_DIR / "app.html").read_text(encoding="utf-8")))
 apps = Apps()
 apps.add_html_resource(APP_URI, APP_HTML, name="Finance Agent app", title="Finance Agent",
                        description="Transactions, report and accounts, with forms to add and fix records",
@@ -174,7 +175,7 @@ def open_app(view: Literal["overview", "transactions", "report", "accounts", "ad
              "calendar": "the calendar of spending per day"}[view]
     return OpenAppOut(view=view, date_from=start, date_to=end, message=(
         f"The app is open in the chat on {first}. From there the user opens any account by tapping it. Main "
-        "account: Home (records by day), Plans, Goals, Insights. Savings: one screen with the balance over time and "
+        "account: Home (the map of the month and the records by day), Plans, Goals, Insights. Savings: one screen with the balance over time and "
         "every record. Other accounts: Home, Insights. "
         "Work account: profit and its goals. Coin accounts: value at today's price, gain against what was "
         "put in, a chart (all time or custom dates) and every purchase. Every account also has Notes. "
@@ -277,6 +278,7 @@ def app_search(text: str | None = None, account: str | None = None, date_from: s
 
 
 mcp = MCPServer(name="finance-agent", instructions=SERVER_INSTRUCTIONS, extensions=[apps])
+month_map.register(mcp, logged_tool, settings, _now, before=_record_due_plans)
 
 
 @mcp.tool(annotations=ToolAnnotations(title="Get context", read_only_hint=True))
@@ -430,7 +432,7 @@ def add_category(name: str, kind: Literal["regular", "structural", "excluded"] |
                  side: Literal["expense", "income", "both"] | None = None) -> CategoryChangeOut:
     """Create a category. side: expense (default), income or both. kind (default: the parent's, else regular): regular =
     everyday spending (in the forecast); structural = counts as
-    spending but not in the forecast (rent, travel); excluded = neither spending nor income (loans).
+    spending but not as one day's (only rent and other fixed costs); excluded = neither spending nor income (loans).
     parent = an existing top-level category (two levels at most). description = one line on what belongs
     here (helps choose categories later). aliases = other words for it (e.g. 'AH'). icon = one emoji (or
     'logo:ah' / 'logo:jumbo') shown in the app; leave it out to let the app pick one. Confirm with the user first."""

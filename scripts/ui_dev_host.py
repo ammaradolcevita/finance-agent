@@ -39,7 +39,7 @@ PAGE_TOOLS = {"open_app", "app_dashboard", "app_transaction", "preview_transacti
               "void_transaction", "add_account", "update_account", "add_category", "update_category",
               "app_work", "app_investment", "app_savings", "app_search", "list_planned_payments", "save_planned_payment",
               "mark_planned_payment_paid", "list_goals", "save_goal", "mark_goal_day", "repeat_goals",
-              "list_notes", "save_note", "app_delete", "app_trash"}
+              "list_notes", "save_note", "app_delete", "app_trash", "month_map"}
 
 
 def _host(url: str | None) -> str | None:

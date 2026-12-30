@@ -148,6 +148,8 @@ CAN I AFFORD IT, WILL IT LAST
    planned payments.
 2. list_planned_payments: subtract what is still due this month.
 3. Add what the user tells you (food at home, a trip) and label it as your estimate.
+"How much today", "how is my month going", "what is my buffer": month_map. What it calls buffer is not spent yet, not saved:
+it covers bigger days, and what is left when the month ends can go to savings.
 Answer with yes or no first, then the two or three numbers behind it.""",
     "plans_goals_notes": """\
 PLANS, GOALS, NOTES (each only after showing it and getting a yes)

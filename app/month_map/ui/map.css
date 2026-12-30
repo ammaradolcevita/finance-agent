@@ -1,0 +1,19 @@
+
+/* month map (app/month_map): its colours; the light theme is the same picture in warm cream */
+:root { --mm-gold-1: #f7cd74; --mm-gold-2: #dda548; --mm-gold-3: #b98230; --mm-line: #8a5d18; --mm-fill: #c98f35;
+  --mm-past-1: #e6dac7; --mm-past-2: #d3c4ab; --mm-past-3: #c4b397; --mm-base-1: #f3ede3; --mm-base-2: #ddd2c2; --mm-base-3: #cfc2af;
+  --mm-next-1: #d8cdbd; --mm-next-2: #c2b5a1; --mm-next-3: #b2a48f; --mm-plan-1: #4a73f0; --mm-plan-2: #2f52c4; --mm-plan-3: #243f98;
+  --mm-now: #3b322a; --mm-hole: #5a4a3c; --mm-hole-line: #b4553f; --mm-in: #3f7a47; --mm-on: #fffdf9; }
+:root[data-theme="dark"] { --mm-gold-1: #ffd98a; --mm-gold-2: #e0a748; --mm-gold-3: #b98230; --mm-line: #7a5418; --mm-fill: #b98230;
+  --mm-past-1: #3b3730; --mm-past-2: #2c2923; --mm-past-3: #242119; --mm-base-1: #33333a; --mm-base-2: #26262b; --mm-base-3: #1f1f23;
+  --mm-next-1: #62626d; --mm-next-2: #4b4b54; --mm-next-3: #3d3d45;
+  --mm-now: #f2f2f3; --mm-hole: #050506; --mm-hole-line: #e9a08f; --mm-in: #5fd39a; --mm-on: #1c1c1e; }
+.mm { margin-top: 12px; padding: 12px 16px 16px; }
+.mm-pic { display: block; width: 100%; max-width: 440px; height: auto; margin: 0 auto; }
+.mm-pic [data-mm] { cursor: pointer; }
+.mm-tip { font-size: 14px; margin: 2px 0 12px; }
+.mm-tip:empty { margin: 0 0 8px; }
+.mm-two { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); padding-top: 12px; }
+.mm-two > div + div { border-left: 1px solid var(--line); padding-left: 14px; }
+.mm-two span, .mm-two small { display: block; font-size: 13px; color: var(--muted); }
+.mm-two b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }

@@ -1,0 +1,63 @@
+"""Reads one month of the everyday account and draws up its map. Reads only; the rules are in rules.py."""
+
+import calendar
+from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
+from zoneinfo import ZoneInfo
+
+import psycopg
+
+from app.errors import UserError
+from app.month_map.models import MapDay, MapFill, MapPlan, MonthMapOut
+from app.month_map.rules import ZERO, DayInput, build
+from app.services.accounts import opening_moment
+from app.services.plans import due_between
+
+
+def _cents(value: Decimal) -> Decimal:
+    return value.quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def load(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, month: str | None = None) -> MonthMapOut:
+    """month = YYYY-MM (default: this month)."""
+    today = now.astimezone(tz).date()
+    try:
+        first = date.fromisoformat(f"{month}-01") if month else today.replace(day=1)
+    except ValueError as e:
+        raise UserError("invalid_date", "month must be YYYY-MM.") from e
+    last = first.replace(day=calendar.monthrange(first.year, first.month)[1])
+    account = conn.execute("SELECT id, name FROM accounts WHERE is_default_expense AND is_active AND unit = 'EUR'").fetchone()
+    opened = opening_moment(conn, account[0]) if account else None
+    if opened is None or first > today or opened.astimezone(tz).date() > last:
+        return MonthMapOut(available=False)
+    account_id, name = account
+    start = max(first, opened.astimezone(tz).date())
+    finished = last < today
+    end = last if finished else today
+
+    money, harvested = ZERO, ZERO
+    days: dict[int, DayInput] = {}
+    for day, type_, amount, kind, other_kind in conn.execute(
+            "SELECT m.day, m.type, m.amount, c.kind, o.kind FROM v_movements m "
+            "LEFT JOIN categories c ON c.id = m.category_id LEFT JOIN accounts o ON o.id = m.other_account_id "
+            "WHERE m.account_id = %s AND m.occurred_at >= %s AND m.day <= %s", (account_id, opened, end)):
+        if day < start or type_ == "opening":
+            money += amount
+        elif type_ in ("expense", "refund") and kind == "regular":     # all everyday categories count the same
+            days.setdefault(day.day, DayInput()).spent -= amount
+        elif day == last and type_ == "transfer" and amount < 0 and other_kind == "savings":
+            harvested -= amount                                        # the harvest: the coins stay on the picture
+        else:                                                          # income, transfers, loans, rent
+            days.setdefault(day.day, DayInput()).other += amount
+
+    m = build(money, start.day, end.day, last.day, days, over=finished)
+    return MonthMapOut(
+        available=True, account=name, month=first, first_day=start.day, today=end.day, last_day=last.day, finished=finished,
+        started_with=_cents(money), per_day=_cents(m.per_day), today_left=_cents(m.today_left), buffer=_cents(m.buffer),
+        hole=_cents(sum(m.holes.values(), ZERO)), left=_cents(m.balance), harvested=_cents(harvested),
+        days=[MapDay(day=d, plan=_cents(m.plan[d]), spent=_cents(days.get(d, DayInput()).spent), left=_cents(m.kept.get(d, ZERO)),
+                     hole=_cents(m.holes.get(d, ZERO)), other=_cents(days.get(d, DayInput()).other))
+              for d in range(start.day, last.day + 1)],
+        fills=[MapFill(from_day=f.from_day, to_day=f.to_day, amount=_cents(f.amount)) for f in m.fills if _cents(f.amount) > 0],
+        planned=[] if finished else [MapPlan(day=on.day, title=title, amount=amount)
+                                     for _, on, title, amount in due_between(conn, account_id, today, last)])

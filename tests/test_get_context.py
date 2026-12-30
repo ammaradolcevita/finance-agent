@@ -69,7 +69,7 @@ def fake_db(monkeypatch):
 EXPECTED_TOOLS = {"get_context", "app_guide", "add_account", "preview_transactions", "save_draft", "find_transactions",
                   "void_transaction", "update_transaction", "add_category", "update_category",
                   "merge_categories", "update_account", "run_query", "accounts_overview", "forecast_month",
-                  "account_balance", "analysis_context", "open_app", "app_dashboard", "app_transaction", "app_work", "app_investment", "app_savings", "app_search", "app_delete", "app_trash",
+                  "account_balance", "analysis_context", "open_app", "app_dashboard", "app_transaction", "app_work", "app_investment", "app_savings", "app_search", "app_delete", "app_trash", "month_map",
                   "list_planned_payments", "save_planned_payment", "mark_planned_payment_paid", "list_goals",
                   "save_goal", "mark_goal_day", "repeat_goals", "list_notes", "save_note"}   # app_dashboard: visible to the app page only
 

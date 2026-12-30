@@ -429,6 +429,7 @@ svg.sv { width: 100%; display: block; outline: none; touch-action: pan-y; cursor
 .cal-legend { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 12px; }
 .cal-legend i { width: 14px; height: 10px; border-radius: 3px; display: inline-block; }
 @media (prefers-reduced-motion: reduce) { .cal-pop { animation: none; } }
+/*MODULES_CSS*/
 </style>
 </head>
 <body>
@@ -823,6 +824,11 @@ function renderOverview(d) {
   <div class="card" style="overflow:hidden;margin-top:12px">${loose}${folders}</div>`;
 }
 
+/* Modules: extra parts of Home that live in their own folder and are put in by the server (see month_map in server.py).
+   A module may offer home, aboveList, empty (HTML), list (filter), replacesPlan and bind. If one breaks, Home still works. */
+const MODULES = [];
+const modCall = (hook, start, join) => MODULES.reduce((all, m) => { try { return m[hook] ? join(all, m[hook](all)) : all; } catch (e) { console.warn("module", hook, e); return all; } }, start);
+const modHtml = (hook) => modCall(hook, "", (a, b) => a + b);
 function renderHome(d) {
   const h = d.hero, s = d.safe_to_spend, work = currentKind() === "work";
   const neg = h.balance_eur != null && String(h.balance_eur).startsWith("-");
@@ -837,12 +843,13 @@ function renderHome(d) {
     ${heroTop(d.account, true)}<div class="label">Balance</div>
     ${h.balance_eur != null ? `<div class="big num ${neg ? "neg" : ""}">${heroMoney(h.balance_eur)}</div>` : `<div class="big num">${esc(coins)}</div>`}
     ${sub ? `<div class="sub">${esc(sub)}</div>` : ""}
-    ${s ? safeBox(s) : ""}
+    ${s && !modCall("replacesPlan", false, (a, b) => a || b) ? safeBox(s) : ""}
     <button class="period-line" id="period"><span class="when">${esc(rangeLabel(d.date_from, d.date_to))} <span class="chev">▾</span></span>${figures}</button>
   </div>
   ${work ? workGoalCard() : ""}
+  ${modHtml("home")}
   <div class="add-wrap"><button class="add-btn" id="add">＋ Add</button></div>
-  ${renderList(d.transactions, d)}
+  ${modHtml("aboveList")}${renderList(modCall("list", d.transactions, (a, b) => b), d, { empty: modHtml("empty") })}
   ${d.has_more ? `<button class="more" id="more">Show more</button>` : ""}`;
 }
 
@@ -985,6 +992,7 @@ function bindMain() {
   on("#full", async () => { try { const r = await Bridge.request("ui/request-display-mode", { mode: "fullscreen" }); S.host.displayMode = r.mode; render(); } catch {} });
   qa("[data-view]").forEach(b => b.onclick = () => { S.view = b.dataset.view; S.editNotes = false; render(); });
   bindExtra();
+  if (S.view === "home") modCall("bind", null, () => null);
   if (!S.account) bindAcctList();
   qa("[data-ins]").forEach(b => b.onclick = () => { S.insight = b.dataset.ins; S.openCat = null; S.bar = null; render(); });
   qa("[data-quick]").forEach(b => b.onclick = () => openForm(null, b.dataset.quick));
@@ -1170,7 +1178,7 @@ function bindPlan(p) {
 }
 
 /* categories: list in groups, add / rename / icon / group / remove */
-const KIND_LABEL = { regular: "Everyday spending", structural: "Counts, but not daily (rent, travel)", excluded: "Not spending or income (loans)" };
+const KIND_LABEL = { regular: "Everyday spending", structural: "Fixed cost (rent): not one day's spending", excluded: "Not spending or income (loans)" };
 function openCats(back) { S.screen = { kind: "cats", back: back || null, side: "expense", opened: new Set() }; render(); }
 function renderCats(s) {
   const cats = S.data.categories.filter(c => fits(c, s.side)), tops = cats.filter(c => !c.parent || !cats.some(p => p.name === c.parent));
@@ -2555,6 +2563,7 @@ Bridge.on("ui/notifications/tool-cancelled", () => {});
 Bridge.on("ui/resource-teardown", () => ({}));
 Bridge.on("ping", () => ({}));
 
+/*MODULES_JS*/
 (async function init() {
   applyHost({});
   if (!Bridge.inHost) {
