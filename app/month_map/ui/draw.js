@@ -4,7 +4,7 @@
    of this one function. Every day is a <g data-mm="day">, so a tap finds its day. */
 function drawMonthMap(m, picked) {
   const n = m.last_day, cols = Math.ceil(n / 3), hw = 23.4, hh = 10.8, tall = 20.5, ox = 3 * hw + 6, oy = 40, H = oy + (cols + 3) * hh + 12;
-  const day = {}; m.days.forEach(d => { day[d.day] = { plan: +d.plan, left: +d.left, hole: +d.hole, other: +d.other }; });
+  const day = {}; m.days.forEach(d => { day[d.day] = { plan: +d.plan, left: +d.left, hole: +d.hole, other: +d.other, income: (d.came_in || []).length > 0 }; });
   const top = Math.max(...m.days.map(d => +d.plan), 0.01), filled = new Set(m.fills.map(f => f.to_day)), planned = new Set(m.planned.map(p => p.day));
   const pt = (x, y, z) => [ox + (x - y) * hw, oy + (x + y) * hh - z], at = d => [(d - 1) % cols, Math.floor((d - 1) / cols)];
   const ink = name => [1, 2, 3].map(i => `var(--mm-${name}-${i})`), shape = (pts, fill, more = "") => `<path d="M${pts.map(p => p.map(v => v.toFixed(1)).join(",")).join("L")}Z" fill="${fill}" ${more}/>`;
@@ -26,11 +26,12 @@ function drawMonthMap(m, picked) {
     else g += block(x, y, .2, .8, 0, 2.4, ink(planned.has(d) ? "plan" : "next"));
     if (picked === d) g += shape(ring(x, y, .05, .95), "none", 'stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round"');
     tiles += `<g data-mm="${d}">${g}</g>`;
-    if (v.other && d > m.first_day) { const [cx, cy] = pt(x + .5, y + .5, share * h + 11);
-      over += `<circle cx="${cx}" cy="${cy}" r="7" fill="${v.other > 0 ? "var(--mm-in)" : "var(--muted)"}" stroke="var(--mm-on)" stroke-width="2"/><path d="M${cx - 3.2},${cy}h6.4${v.other > 0 ? `M${cx},${cy - 3.2}v6.4` : ""}" stroke="var(--mm-on)" stroke-width="1.9" stroke-linecap="round"/>`; }
+    if (v.other || v.income) { const [cx, cy] = pt(x + .5, y + .5, share * h + 11);
+      over += `<circle cx="${cx}" cy="${cy}" r="7" fill="${v.income ? "var(--mm-in)" : "var(--muted)"}" stroke="var(--mm-on)" stroke-width="2"/><path d="M${cx - 3.2},${cy}h6.4${v.income ? `M${cx},${cy - 3.2}v6.4` : ""}" stroke="var(--mm-on)" stroke-width="1.9" stroke-linecap="round"/>`; }
   }
   const mid = (d, z) => { const [x, y] = at(d); return pt(x + .5, y + .5, z); };
-  for (const f of m.fills) if (picked === f.from_day || picked === f.to_day) { const a = mid(f.from_day, 6), b = mid(f.to_day, 1);
-    over += `<path d="M${a}Q${(a[0] + b[0]) / 2},${Math.min(a[1], b[1]) - 24} ${b}" fill="none" stroke="var(--mm-now)" stroke-width="1.5" stroke-dasharray="3 3"/><circle cx="${b[0]}" cy="${b[1]}" r="2.6" fill="var(--mm-now)"/>`; }
+  for (const f of m.fills) if (picked === f.from_day || picked === f.to_day) { const a = mid(f.from_day, 6), b = mid(f.to_day, 1), end = picked === f.from_day ? b : a;
+    over += `<path d="M${a}Q${(a[0] + b[0]) / 2},${Math.min(a[1], b[1]) - 24} ${b}" fill="none" stroke="var(--mm-now)" stroke-width="1.5" stroke-dasharray="3 3"/><circle cx="${b[0]}" cy="${b[1]}" r="2.6" fill="var(--mm-now)"/>
+      <text x="${end[0]}" y="${end[1] - 7}" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--mm-now)" stroke="var(--surface)" stroke-width="3" paint-order="stroke">${+f.amount < 1 ? "&lt;1" : Math.round(+f.amount)}</text>`; }
   return `<svg class="mm-pic" viewBox="0 0 340 ${H.toFixed(0)}" role="img" aria-label="Map of the month">${tiles}<g pointer-events="none">${over}</g></svg>`;
 }

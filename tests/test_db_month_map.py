@@ -59,6 +59,28 @@ def test_income_and_transfers_change_the_days_left_not_the_buffer(world):
     assert _map(conn, later).per_day == D("9.38")                         # money on another account isn't seen
 
 
+def test_money_that_came_in_is_named_even_on_the_first_day_and_next_to_rent(world):
+    conn, now = world
+    acc.update_account(conn, "Test Main Bank", kind="work")
+    record(conn, now, T(type="transfer", amount_eur=D("32"), account="Test Main Bank", to_account="Test Card"),
+           T(amount_eur=D("48"), category="Test Rent Omega"))
+    m = _map(conn, now)
+    assert [(i.title, i.amount) for i in _day(m, 15).came_in] == [("profit from Test Main Bank", D("32.00"))]
+    assert _day(m, 15).other == D("-16.00") and m.per_day == D("8.38")            # (150 + 32 - 48) / 16
+    record(conn, now, T(type="income", amount_eur=D("16"), category="Test Salary Sigma", account="Test Card"))
+    assert [i.title for i in _day(_map(conn, now), 15).came_in] == ["profit from Test Main Bank", "Test Salary Sigma"]
+    acc.update_account(conn, "Test Main Bank", kind="savings")
+    assert _day(_map(conn, now), 15).came_in[0].title == "from Test Main Bank"     # only the work account is profit
+
+
+def test_a_refund_bigger_than_the_purchases_is_not_spending(world):
+    conn, now = world
+    record(conn, now, T(amount_eur=D("11"), category=G), T(type="refund", amount_eur=D("27"), category=G))
+    m = _map(conn, now)
+    assert (_day(m, 15).spent, _day(m, 15).refunds) == (D("-16.00"), D("27.00"))       # 11 bought, 27 back
+    assert m.today_left == D("25.38") and m.left == balance(conn, "Test Card") == D("166")
+
+
 def test_correcting_or_deleting_a_record_changes_the_map(world):
     conn, now = world
     later = now + timedelta(days=5)

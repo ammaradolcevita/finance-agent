@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 
 from app.errors import UserError
-from app.month_map.models import MapDay, MapFill, MapPlan, MonthMapOut
+from app.month_map.models import MapDay, MapFill, MapIn, MapPlan, MonthMapOut
 from app.month_map.rules import ZERO, DayInput, build
 from app.services.accounts import opening_moment
 from app.services.plans import due_between
@@ -16,6 +16,12 @@ from app.services.plans import due_between
 
 def _cents(value: Decimal) -> Decimal:
     return value.quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def _source(type_: str, kind: str | None, category: str | None, other: str | None, other_kind: str | None) -> str:
+    if type_ == "transfer":
+        return f"profit from {other}" if other_kind == "work" and kind != "excluded" else f"from {other}"
+    return category or type_
 
 
 def load(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, month: str | None = None) -> MonthMapOut:
@@ -37,18 +43,24 @@ def load(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, month: str | Non
 
     money, harvested = ZERO, ZERO
     days: dict[int, DayInput] = {}
-    for day, type_, amount, kind, other_kind in conn.execute(
-            "SELECT m.day, m.type, m.amount, c.kind, o.kind FROM v_movements m "
+    came_in: dict[int, list[MapIn]] = {}
+    refunds: dict[int, Decimal] = {}
+    for day, type_, amount, kind, category, other, other_kind in conn.execute(
+            "SELECT m.day, m.type, m.amount, c.kind, c.name, o.name, o.kind FROM v_movements m "
             "LEFT JOIN categories c ON c.id = m.category_id LEFT JOIN accounts o ON o.id = m.other_account_id "
-            "WHERE m.account_id = %s AND m.occurred_at >= %s AND m.day <= %s", (account_id, opened, end)):
+            "WHERE m.account_id = %s AND m.occurred_at >= %s AND m.day <= %s ORDER BY m.occurred_at, m.transaction_id", (account_id, opened, end)):
         if day < start or type_ == "opening":
             money += amount
         elif type_ in ("expense", "refund") and kind == "regular":     # all everyday categories count the same
             days.setdefault(day.day, DayInput()).spent -= amount
+            if type_ == "refund":
+                refunds[day.day] = refunds.get(day.day, ZERO) + amount
         elif day == last and type_ == "transfer" and amount < 0 and other_kind == "savings":
             harvested -= amount                                        # the harvest: the coins stay on the picture
         else:                                                          # income, transfers, loans, rent
             days.setdefault(day.day, DayInput()).other += amount
+            if amount > 0:
+                came_in.setdefault(day.day, []).append(MapIn(title=_source(type_, kind, category, other, other_kind), amount=_cents(amount)))
 
     balance, held = {}, money                                          # the account at the start of each day
     for d in range(start.day, end.day + 1):
@@ -62,7 +74,8 @@ def load(conn: psycopg.Connection, tz: ZoneInfo, now: datetime, month: str | Non
         started_with=_cents(money), per_day=_cents(m.per_day), today_left=_cents(m.today_left), buffer=_cents(m.buffer),
         hole=_cents(sum(m.holes.values(), ZERO)), left=_cents(m.balance), harvested=_cents(harvested),
         days=[MapDay(day=d, plan=_cents(m.plan[d]), spent=_cents(days.get(d, DayInput()).spent), left=_cents(m.kept.get(d, ZERO)),
-                     hole=_cents(m.holes.get(d, ZERO)), other=_cents(days.get(d, DayInput()).other), balance=balance.get(d))
+                     hole=_cents(m.holes.get(d, ZERO)), other=_cents(days.get(d, DayInput()).other), balance=balance.get(d),
+                     came_in=came_in.get(d, []), refunds=_cents(refunds.get(d, ZERO)))
               for d in range(start.day, last.day + 1)],
         fills=[MapFill(from_day=f.from_day, to_day=f.to_day, amount=_cents(f.amount)) for f in m.fills if _cents(f.amount) > 0],
         planned=[] if finished else [MapPlan(day=on.day, title=title, amount=amount)

@@ -18,12 +18,19 @@ MODULES.push((() => {
     if (asked !== w) return;
     data = got; if (!S.screen) render();
   }
+  const paid = x => num(x.spent) + num(x.refunds || 0);      // the purchases alone; a refund is shown apart
   function about(m, d) {
     const x = m.days.find(v => v.day === d), plans = m.planned.filter(p => p.day === d).map(p => `${p.title} ${short(p.amount)}`).join(", ");
     if (!x) return label(d);
     if (d > m.today) return `${label(d)}: ${plans ? plans + " planned" : short(x.plan) + " for this day"}`;
-    const by = m.fills.filter(f => f.to_day === d), to = m.fills.filter(f => f.from_day === d), list = (l, k) => l.map(f => `${short(f.amount)} ${k === "to_day" ? "to" : "from"} ${label(f[k])}`).join(", ");
-    return `${label(d)}: spent ${short(x.spent)} of ${short(x.plan)}` + (num(x.other) ? ` · ${num(x.other) > 0 ? "+" : MINUS} ${short(x.other)}` : "") + (by.length ? ` · covered with ${list(by, "from_day")}` : "") + (to.length ? ` · gave ${list(to, "to_day")}` : "");
+    const out = (x.came_in || []).reduce((s, i) => s + num(i.amount), 0) - num(x.other);      // what went out without being daily spending
+    return `${label(d)}: spent ${short(paid(x))} of ${short(x.plan)}` + (num(x.refunds || 0) > 0 ? ` · + ${short(x.refunds)} refund` : "") + (x.came_in || []).map(i => ` · + ${short(i.amount)} ${i.title}`).join("") + (out > 0.004 ? ` · ${MINUS} ${short(out)} rent, transfers` : "");
+  }
+  function shared(m, d) {          // one quiet line: the coins this day got and gave; the amounts per day stand at the arcs
+    const part = (key, words) => { const l = m.fills.filter(f => f[key] === d), sum = l.reduce((s, f) => s + num(f.amount), 0);
+      return l.length ? `${short(sum.toFixed(2))} ${words} ${l.length} ${l.length === 1 ? "day" : "days"}` : ""; };
+    const text = [part("to_day", "came from"), part("from_day", "went to")].filter(Boolean).join(" · ");
+    return text ? `<small>${esc(text)}</small>` : "";
   }
   function held(m, d) {            // the account at the start of the tapped day, above the day's line
     const x = m.days.find(v => v.day === d); if (!x || x.balance == null) return "";
@@ -33,8 +40,8 @@ MODULES.push((() => {
   function cells(m) {
     if (num(m.harvested)) return cell("Started with", short(m.started_with), fmt(iso_(m.first_day), { day: "numeric", month: "long" })) + cell("Harvest", short(m.harvested), "moved to savings");
     if (m.finished) return cell("Started with", short(m.started_with), fmt(iso_(m.first_day), { day: "numeric", month: "long" })) + cell("Left at the end", short(m.left), num(m.hole) ? "with a hole of " + short(m.hole) : "not spent");
-    const spent = m.days.find(v => v.day === m.today).spent;
-    return cell("Today", short(m.today_left), num(spent) > 0 ? "spent " + short(spent) : "nothing spent yet") + (num(m.hole) ? cell("Hole", short(m.hole), "to fill first") : cell("Buffer", short(m.buffer), "coins on the map"));
+    const spent = paid(m.days.find(v => v.day === m.today));
+    return cell("Today", short(m.today_left), spent > 0.004 ? "spent " + short(spent) : "nothing spent yet") + (num(m.hole) ? cell("Hole", short(m.hole), "to fill first") : cell("Buffer", short(m.buffer), "coins on the map"));
   }
   function question(m, c) {
     const to = c.savings.length > 1 ? `<select id="mm-to" aria-label="Savings account">${c.savings.map(n => `<option ${n === ask.to ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>` : esc(c.savings[0]);
@@ -56,7 +63,7 @@ MODULES.push((() => {
     home() {
       fetchMap(); const m = ready(); if (!m) return "";
       const next = m.planned[0];
-      return `<div class="card mm">${drawMonthMap(m, picked)}${picked ? held(m, picked) : ""}<div class="mm-tip" aria-live="polite">${esc(picked ? about(m, picked) : next ? `Next: ${label(next.day)} · ${next.title} ${short(next.amount)}` : "")}</div>
+      return `<div class="card mm">${drawMonthMap(m, picked)}${picked ? held(m, picked) : ""}<div class="mm-tip" aria-live="polite">${esc(picked ? about(m, picked) : next ? `Next: ${label(next.day)} · ${next.title} ${short(next.amount)}` : "")}${picked ? shared(m, picked) : ""}</div>
         ${closing(m) ? question(m, closing(m)) : `<div class="mm-two">${cells(m)}</div>`}</div>`;
     },
     aboveList: () => filters() ? `<div class="chips" style="margin-top:12px"><button class="chip on" id="mm-clear">✕ ${esc(label(picked))}</button></div>` : "",

@@ -15,6 +15,7 @@
 .mm-bal b { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mm-bal span { font-size: 13px; color: var(--muted); }
 .mm-tip { font-size: 14px; margin: 2px 0 12px; }
+.mm-tip small { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
 .mm-tip:empty { margin: 0 0 8px; }
 .mm-two { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); padding-top: 12px; }
 .mm-two > div + div { border-left: 1px solid var(--line); padding-left: 14px; }
